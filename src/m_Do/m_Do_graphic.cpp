@@ -57,6 +57,7 @@
 #include "helpers/gx_helper.h"
 
 #include <aurora/aurora.h>
+#include <aurora/d3d9.h>
 #include <aurora/lib/window.hpp>
 #include <SDL3/SDL_video.h>
 #include <tracy/Tracy.hpp>
@@ -2334,9 +2335,14 @@ int mDoGph_Painter() {
             if (dusk::interp::is_enabled()) {
                 dKy_setLight_again();
             }
+            const bool dx9Sky = aurora_get_backend() == BACKEND_D3D9;
+            if (dx9Sky) aurora_d3d9_set_sky(1);
 #endif
             GX_DEBUG_GROUP(dComIfGd_drawOpaListSky);
             GX_DEBUG_GROUP(dComIfGd_drawXluListSky);
+#if TARGET_PC
+            if (dx9Sky) aurora_d3d9_set_sky(0);
+#endif
 
             GXSetClipMode(GX_CLIP_ENABLE);
 

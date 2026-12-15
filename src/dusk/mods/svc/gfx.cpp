@@ -7,6 +7,7 @@
 #include "dusk/mods/loader/loader.hpp"
 #include "mods/svc/gfx.h"
 
+#include <aurora/aurora.h>
 #include <aurora/gfx.hpp>
 #include <aurora/webgpu.hpp>
 #include <dolphin/gx/GXAurora.h>
@@ -941,6 +942,10 @@ ModResult gfx_push_present(
 
 void gfx_run_stage(
     GfxStage stage, const view_class* gameView, const view_port_class* gameViewport) {
+    if (aurora_get_backend() == BACKEND_D3D9) {
+        return;
+    }
+
     struct StageEntry {
         uint64_t handle;
         GfxStageFn fn;
@@ -1464,6 +1469,7 @@ constinit const ServiceModule g_gfxModule{
     .majorVersion = GFX_SERVICE_MAJOR,
     .minorVersion = GFX_SERVICE_MINOR,
     .service = &s_gfxService,
+    .available = [] { return aurora_get_backend() != BACKEND_D3D9; },
     .modDeactivating = gfx_mod_deactivating,
     .modDetached = gfx_mod_detached,
     .frameBegin = gfx_frame_begin,

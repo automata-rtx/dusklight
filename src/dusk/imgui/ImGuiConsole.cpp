@@ -461,6 +461,8 @@ namespace dusk {
             return "D3D12"sv;
         case BACKEND_D3D11:
             return "D3D11"sv;
+        case BACKEND_D3D9:
+            return "D3D9"sv;
         case BACKEND_METAL:
             return "Metal"sv;
         case BACKEND_VULKAN:
@@ -484,6 +486,8 @@ namespace dusk {
             return "d3d12"sv;
         case BACKEND_D3D11:
             return "d3d11"sv;
+        case BACKEND_D3D9:
+            return "d3d9"sv;
         case BACKEND_METAL:
             return "metal"sv;
         case BACKEND_VULKAN:
@@ -506,6 +510,10 @@ namespace dusk {
         }
         if (backend == "d3d11") {
             outBackend = BACKEND_D3D11;
+            return true;
+        }
+        if (backend == "d3d9" || backend == "dx9") {
+            outBackend = BACKEND_D3D9;
             return true;
         }
         if (backend == "d3d12") {

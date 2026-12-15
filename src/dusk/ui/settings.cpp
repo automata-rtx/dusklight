@@ -19,6 +19,7 @@
 #include "dusk/data.hpp"
 #include "dusk/discord_presence.hpp"
 #include "dusk/hotkeys.h"
+#include "dusk/imgui/ImGuiConsole.hpp"
 #include "dusk/imgui/ImGuiEngine.hpp"
 #include "dusk/language.hpp"
 #include "dusk/livesplit.h"
@@ -120,93 +121,6 @@ constexpr std::array kMagicArmorModes = {
     "Invincible",
     "Cosmetic",
 };
-
-bool try_parse_backend(std::string_view backend, AuroraBackend& outBackend) {
-    if (backend == "auto") {
-        outBackend = BACKEND_AUTO;
-        return true;
-    }
-    if (backend == "d3d11") {
-        outBackend = BACKEND_D3D11;
-        return true;
-    }
-    if (backend == "d3d12") {
-        outBackend = BACKEND_D3D12;
-        return true;
-    }
-    if (backend == "metal") {
-        outBackend = BACKEND_METAL;
-        return true;
-    }
-    if (backend == "vulkan") {
-        outBackend = BACKEND_VULKAN;
-        return true;
-    }
-    if (backend == "opengl") {
-        outBackend = BACKEND_OPENGL;
-        return true;
-    }
-    if (backend == "opengles") {
-        outBackend = BACKEND_OPENGLES;
-        return true;
-    }
-    if (backend == "webgpu") {
-        outBackend = BACKEND_WEBGPU;
-        return true;
-    }
-    if (backend == "null") {
-        outBackend = BACKEND_NULL;
-        return true;
-    }
-
-    return false;
-}
-
-std::string_view backend_name(AuroraBackend backend) {
-    switch (backend) {
-    default:
-        return "Auto";
-    case BACKEND_D3D12:
-        return "D3D12";
-    case BACKEND_D3D11:
-        return "D3D11";
-    case BACKEND_METAL:
-        return "Metal";
-    case BACKEND_VULKAN:
-        return "Vulkan";
-    case BACKEND_OPENGL:
-        return "OpenGL";
-    case BACKEND_OPENGLES:
-        return "OpenGL ES";
-    case BACKEND_WEBGPU:
-        return "WebGPU";
-    case BACKEND_NULL:
-        return "Null";
-    }
-}
-
-std::string_view backend_id(AuroraBackend backend) {
-    switch (backend) {
-    default:
-        return "auto";
-    case BACKEND_D3D12:
-        return "d3d12";
-    case BACKEND_D3D11:
-        return "d3d11";
-    case BACKEND_METAL:
-        return "metal";
-    case BACKEND_VULKAN:
-        return "vulkan";
-    case BACKEND_OPENGL:
-        return "opengl";
-    case BACKEND_OPENGLES:
-        return "opengles";
-    case BACKEND_WEBGPU:
-        return "webgpu";
-    case BACKEND_NULL:
-        return "null";
-    }
-}
 
 std::vector<AuroraBackend> available_backends() {
     std::vector<AuroraBackend> backends;

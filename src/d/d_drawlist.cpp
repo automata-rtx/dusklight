@@ -24,6 +24,7 @@
 #include "JSystem/JKernel/JKRHeap.h"
 
 #include <absl/container/flat_hash_map.h>
+#include <aurora/aurora.h>
 #include <tracy/Tracy.hpp>
 
 #include <typeindex>
@@ -1813,6 +1814,13 @@ bool dDlst_shadowControl_c::addReal(u32 i_key, J3DModel* param_1) {
 
 int dDlst_shadowControl_c::setSimple(cXyz* param_0, f32 param_1, f32 param_2, cXyz* param_3,
                                      s16 param_4, f32 param_5, TGXTexObj* param_6) {
+#if TARGET_PC
+    // Reject the shared ground disc before recording matrices or submitting its texture.
+    // Other simple shadows can use a custom texture or a volume alone.
+    if (param_6 == getSimpleTex() && aurora_get_backend() == BACKEND_D3D9) {
+        return 0;
+    }
+#endif
     if (param_3 == NULL || mSimpleNum >= 128) {
         return 0;
     }

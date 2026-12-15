@@ -1,0 +1,75 @@
+/* RmlUi puts the entire border and background in the shadow texture.
+   Avoid layer creation even for focused controls. Touch documents have their own root id. */
+body#dx9,
+body#dx9 *,
+body#root * {
+    box-shadow: none;
+    backdrop-filter: none;
+    filter: none;
+}
+
+/* Keep transitionend events used by the document stack to finish closing.
+   Plain opacity is carried by the premultiplied vertex colours. */
+#dx9 window,
+#dx9 toast,
+#dx9 popover {
+    opacity: 0;
+    transition: opacity transform 0.2s cubic-in-out;
+}
+
+#dx9 pipeline-progress,
+#dx9 tuner-root,
+#dx9.dx9-prelaunch content {
+    opacity: 0;
+    transition: opacity 0.2s linear-in-out;
+}
+
+body#dx9.dx9-prelaunch {
+    opacity: 0;
+    transition: opacity 1s 0.2s linear-in-out;
+}
+
+#dx9 window[open],
+#dx9 toast[open],
+#dx9 popover[open],
+#dx9 pipeline-progress[open],
+#dx9 tuner-root[open],
+#dx9.dx9-prelaunch content[open],
+body#dx9.dx9-prelaunch[open] {
+    opacity: 1;
+}
+
+#dx9 window,
+#dx9 popup,
+#dx9 popover,
+#dx9 toast {
+    background-color: rgb(var(--color-surface-rgb));
+}
+
+#dx9 window {
+    --button-background: rgba(var(--color-interactive-rgb), 10%);
+    --button-background-hover: rgba(var(--color-interactive-rgb), 26%);
+    --button-background-selected: rgba(var(--color-accent-rgb), 34%);
+    --button-background-active: rgba(var(--color-accent-rgb), 42%);
+}
+
+#dx9 section-heading {
+    opacity: 1;
+    color: #D5BD75;
+}
+
+#dx9 tab-bar tab {
+    opacity: 1;
+    color: var(--color-text);
+    decorator: none;
+    transition: background-color 0.1s linear-in-out;
+}
+
+#dx9 tab-bar tab:focus-visible,
+#dx9 tab-bar tab:hover,
+#dx9 tab-bar tab:selected,
+#dx9 tab-bar tab:active {
+    background-color: rgba(var(--color-accent-rgb), 30%);
+    color: var(--color-white);
+    font-effect: none;
+}

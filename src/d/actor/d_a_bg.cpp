@@ -18,6 +18,10 @@
 #include "JSystem/J3DGraphAnimator/J3DMaterialAnm.h"
 #include <cstring>
 
+#if TARGET_PC
+#include <aurora/aurora.h>
+#endif
+
 const char* daBg_c::setArcName() {
     static char arcName[32];
 
@@ -281,6 +285,9 @@ static int daBg_Draw(daBg_c* i_this) {
 
 int daBg_c::draw() {
     dScnKy_env_light_c* kankyo = dKy_getEnvlight();
+#if TARGET_PC
+    const bool hideTreeShadows = aurora_get_backend() == BACKEND_D3D9;
+#endif
 
     int roomNo = fopAcM_GetParam(this);
     daBg_Part* bgPart = mBgParts;
@@ -349,6 +356,15 @@ int daBg_c::draw() {
                     mat = modelData->getMaterialNodePointer(j);
                     nametab = modelData->getMaterialName();
                     name = nametab->getName(j);
+
+#if TARGET_PC
+                    // F_SP121 uses a separate KiKage (tree shadow) shape. Culling above
+                    // resets visibility each frame, so hide it here before J3D packet entry.
+                    if (hideTreeShadows && !strcmp(name, "ee_MA00_KiKage_v_x") && mat->getShape()) {
+                        mat->getShape()->hide();
+                        continue;
+                    }
+#endif
 
                     if (!memcmp(&name[3], "MA12", 4)) {
                         if (g_env_light.wether_pat1 == 6) {

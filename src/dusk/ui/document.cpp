@@ -4,6 +4,7 @@
 
 #include "m_Do/m_Do_audio.h"
 
+#include <aurora/aurora.h>
 #include <aurora/rmlui.hpp>
 
 #include <algorithm>
@@ -11,7 +12,7 @@
 namespace dusk::ui {
 namespace {
 
-Rml::ElementDocument* load_document(const Rml::String& source) {
+Rml::ElementDocument* load_document(const Rml::String& source, DocumentScope scope) {
     auto* context = aurora::rmlui::get_context();
     if (context == nullptr) {
         return nullptr;
@@ -22,6 +23,17 @@ Rml::ElementDocument* load_document(const Rml::String& source) {
             if (const auto* local = document->GetStyleSheetContainer()) {
                 global = global->CombineStyleSheetContainer(*local);
             }
+            if (aurora_get_backend() == BACKEND_D3D9) {
+                // Keep the same controls, input handlers and document stack. Load before
+                // taking the base snapshot so a later restyle retains the fallback.
+                if (auto flat = Rml::Factory::InstanceStyleSheetFile("res/rml/d3d9.rcss")) {
+                    if (document->GetId().empty()) {
+                        document->SetId("dx9");
+                    }
+                    document->SetClass("dx9-prelaunch", scope == DocumentScope::Prelaunch);
+                    global = global->CombineStyleSheetContainer(*flat);
+                }
+            }
             document->SetStyleSheetContainer(std::move(global));
         }
     }
@@ -31,7 +43,7 @@ Rml::ElementDocument* load_document(const Rml::String& source) {
 }  // namespace
 
 Document::Document(const Rml::String& source, bool passive, DocumentScope scope)
-    : mDocument(load_document(source)), mScope(scope), mPassive(passive) {
+    : mDocument(load_document(source, scope)), mScope(scope), mPassive(passive) {
     if (mDocument != nullptr) {
         if (const auto* base = mDocument->GetStyleSheetContainer()) {
             // Clone a pristine snapshot to rebuild from on every restyle

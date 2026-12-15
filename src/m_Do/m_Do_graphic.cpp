@@ -56,6 +56,7 @@
 #include "helpers/endian.h"
 #include "helpers/gx_helper.h"
 
+#include <aurora/aurora.h>
 #include <aurora/lib/window.hpp>
 #include <SDL3/SDL_video.h>
 #include <tracy/Tracy.hpp>
@@ -1168,7 +1169,9 @@ static void drawDepth2(view_class* param_0, view_port_class* param_1, int param_
             #endif
 
 #if TARGET_PC
-            if (dusk::getSettings().game.depthOfFieldMode.getValue() == dusk::DepthOfFieldMode::Off)
+            // Keep the copy commands above in FIFO order. The DX9 path has no sampled EFB yet.
+            if (aurora_get_backend() == BACKEND_D3D9 ||
+                dusk::getSettings().game.depthOfFieldMode.getValue() == dusk::DepthOfFieldMode::Off)
                 return;
 
             if (!(l_tevColor0.a > -255 && sp8 == 1))
@@ -1698,6 +1701,9 @@ void mDoGph_gInf_c::bloom_c::draw2() {
 
 void mDoGph_gInf_c::bloom_c::draw() {
     ZoneScoped;
+    if (aurora_get_backend() == BACKEND_D3D9) {
+        return;
+    }
     if (dusk::getSettings().game.bloomMode.getValue() == dusk::BloomMode::Dusk) {
         draw2();
         return;
@@ -1977,7 +1983,7 @@ static void retry_captue_frame(view_class* param_0, view_port_class* param_1, in
 
 static void motionBlure(view_class* param_0) {
     ZoneScoped;
-    if (g_env_light.is_blure) {
+    if (g_env_light.is_blure && aurora_get_backend() != BACKEND_D3D9) {
         GXLoadTexObj(mDoGph_gInf_c::getFrameBufferTexObj(), GX_TEXMAP0);
         GXColor local_60;
         local_60.a = mDoGph_gInf_c::getBlureRate();
@@ -2274,6 +2280,10 @@ int mDoGph_Painter() {
 #ifdef TARGET_PC
             // FRAME INTERP NOTE: Call setViewMtx earlier so that it's interpolated in time for draw_info to use it
             j3dSys.setViewMtx(camera_p->view.viewMtx);
+            if (aurora_get_backend() == BACKEND_D3D9) {
+                // Snapshot the presented world view before later item and overlay cameras replace it.
+                aurora_d3d9_set_view(&j3dSys.getViewMtx()[0][0]);
+            }
             JPADrawInfo draw_info(j3dSys.getViewMtx(), camera_p->view.fovy, camera_p->view.aspect);
             mDoGph_gInf_c::setWideZoomLightProjection(draw_info.mPrjMtx);
 #else
@@ -2694,7 +2704,8 @@ int mDoGph_Painter() {
     #endif
 
     #if TARGET_PC
-    if (dusk::getSettings().game.enableMirrorMode && dComIfGp_getWindowNum() != 0)
+    if (aurora_get_backend() != BACKEND_D3D9 && dusk::getSettings().game.enableMirrorMode &&
+        dComIfGp_getWindowNum() != 0)
     #elif PLATFORM_WII
     if (data_8053a730)
     #endif

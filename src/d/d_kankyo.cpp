@@ -34,6 +34,9 @@
 #include <cstring>
 
 #if TARGET_PC
+#include <algorithm>
+#include <aurora/aurora.h>
+#include <aurora/d3d9.h>
 #include "dusk/game_clock.h"
 #include "dusk/interp/material.h"
 #include "dusk/imgui/ImGuiBloomWindow.hpp"
@@ -8382,6 +8385,41 @@ void dKy_setLight_init() {
 void dKy_setLight() {
     dScnKy_env_light_c* kankyo = dKy_getEnvlight();
     kankyo->sun_light_pos = kankyo->sun_pos;
+#if TARGET_PC
+    if (aurora_get_backend() != BACKEND_D3D9 || !dKy_SunMoon_Light_Check()) {
+        return;
+    }
+
+    const auto* camera = dComIfGp_getCamera(0);
+    if (!camera) {
+        return;
+    }
+
+    // Both bodies can be above the horizon at dawn and dusk. Fade each over
+    // its lowest ~11.5 degrees instead of switching the shadow direction.
+    const auto submit = [kankyo](unsigned slot, const cXyz& offset, float strength) {
+        const float length = offset.abs();
+        if (length <= 1.0f || offset.y <= 0.0f || kankyo->bg_light_influence <= 0.0f) {
+            return;
+        }
+        const float t = std::min(1.0f, 5.0f * offset.y / length);
+        const float scale = strength * kankyo->bg_light_influence * t * t * (3.0f - 2.0f * t) / 255.0f;
+        const auto& color = kankyo->dungeonlight_col[slot];
+        if (color.r <= 0 && color.g <= 0 && color.b <= 0) {
+            return;
+        }
+        const auto channel = [scale](int c) { return std::clamp(c, 0, 255) * scale; };
+        // D3D9 uses the direction of light travel.
+        aurora_d3d9_set_directional_light(slot, -offset.x / length, -offset.y / length, -offset.z / length,
+                                          channel(color.r), channel(color.g), channel(color.b));
+    };
+
+    // setSunpos adds the eye only to the sun. The moon is already an offset.
+    // Full GX moon colors approach daylight in Remix at the shared intensity.
+    constexpr float moonStrength = 0.2f;
+    submit(0, kankyo->sun_pos - camera->view.lookat.eye, 1.0f);
+    submit(1, kankyo->moon_pos, moonStrength);
+#endif
 }
 
 void dKy_GlobalLight_set() {

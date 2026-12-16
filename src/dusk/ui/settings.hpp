@@ -3,6 +3,11 @@
 
 namespace dusk::ui {
 
+class RemixWindow : public Window {
+public:
+    RemixWindow();
+};
+
 class SettingsWindow : public Window {
 public:
     SettingsWindow(bool prelaunch = false);

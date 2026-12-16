@@ -48,6 +48,9 @@ enum class GraphicsOption {
     BloomMultiplier,
     DepthOfFieldMode,
     TextureReplacements,
+    RippleStrength,
+    RippleSize,
+    RippleSmoothing,
 };
 
 struct GraphicsSetting {

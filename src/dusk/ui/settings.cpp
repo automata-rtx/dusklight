@@ -27,6 +27,7 @@
 #include "dusk/speedrun.h"
 
 #include <aurora/gfx.h>
+#include <aurora/d3d9.h>
 #include <aurora/lib/window.hpp>
 #include <borealis/file_select.hpp>
 #include <borealis/io.hpp>
@@ -401,6 +402,41 @@ void graphics_tuner_control(Window& window, Pane& leftPane, Pane& rightPane,
 }
 
 }  // namespace
+
+RemixWindow::RemixWindow() {
+    add_tab("Water", [this](Rml::Element* content) {
+        auto& leftPane = add_child<Pane>(content, Pane::Type::Controlled);
+        auto& rightPane = add_child<Pane>(content, Pane::Type::Uncontrolled);
+
+        leftPane.add_section("Surface Ripples");
+        rightPane.add_section("Live Preview");
+        rightPane.add_text("Choose a setting to preview it over the scene. Use the arrows to adjust "
+                           "the value, then select Return to save it.");
+        rightPane.add_section("Water Detail");
+        rightPane.add_text("These controls use the game's original ripple textures. Water without "
+                           "a ripple texture stays smooth.");
+        if (!aurora_d3d9_has_water_materials()) {
+            leftPane.add_text("These settings take effect when using the Dusklight Remix runtime.");
+        }
+        graphics_tuner_control(*this, leftPane, rightPane, {
+            .option = GraphicsOption::RippleStrength,
+            .title = "Ripple Strength",
+            .helpText = "Adjust how strongly ripples bend reflections and the view through the water. "
+                        "Set to 0% for a smooth surface.",
+        });
+        graphics_tuner_control(*this, leftPane, rightPane, {
+            .option = GraphicsOption::RippleSize,
+            .title = "Ripple Size",
+            .helpText = "Change the spacing of ripples. At 200%, each ripple is twice as wide.",
+        });
+        graphics_tuner_control(*this, leftPane, rightPane, {
+            .option = GraphicsOption::RippleSmoothing,
+            .title = "Ripple Smoothing",
+            .helpText = "Soften fine detail in the original ripple texture. Increase this to reduce "
+                        "shimmer while keeping the broader waves.",
+        });
+    });
+}
 
 SettingsWindow::SettingsWindow(bool prelaunch) : mPrelaunch(prelaunch) {
     if (prelaunch) {

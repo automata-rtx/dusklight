@@ -22,6 +22,7 @@
 #include "f_pc/f_pc_name.h"
 #include "m_Do/m_Do_audio.h"
 
+#include <aurora/aurora.h>
 #include <aurora/rmlui.hpp>
 #include <imgui.h>
 #include <RmlUi/Core.h>
@@ -72,6 +73,9 @@ MenuBar::MenuBar()
 
 void MenuBar::build_tabs() {
     mTabBar->add_tab("Settings", [this] { push(std::make_unique<SettingsWindow>()); });
+    if (aurora_get_backend() == BACKEND_D3D9) {
+        mTabBar->add_tab("Remix", [this] { push(std::make_unique<RemixWindow>()); });
+    }
 
     if (getSettings().backend.enableAdvancedSettings) {
         mTabBar->add_tab("Warp", [this] { push(std::make_unique<WarpWindow>()); });

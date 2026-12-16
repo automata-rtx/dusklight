@@ -187,6 +187,12 @@ struct UserSettings {
     } video;
 
     struct {
+        ConfigVar<int> rippleStrength;
+        ConfigVar<int> rippleSize;
+        ConfigVar<int> rippleSmoothing;
+    } remix;
+
+    struct {
         // Audio
         ConfigVar<AudioOutputMode> outputMode;
         ConfigVar<int> masterVolume;
@@ -367,6 +373,7 @@ void registerSettings();
 
 void applyInternalResolutionScale(int scale);
 void applyResampler(Resampler resampler);
+void applyRemixWaterSettings();
 
 inline bool isLetterboxingDisabled(bool inCutscene) {
     const auto mode = getSettings().game.disableLetterboxing.getValue();

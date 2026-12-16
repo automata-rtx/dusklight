@@ -164,6 +164,15 @@ const GraphicsSetting& GraphicsSetting::of(GraphicsOption option) {
     case GraphicsOption::TextureReplacements:
         return bind<[]() -> auto& { return getSettings().game.enableTextureReplacements; }>(
             0, 1, 0, 1, format_bool);
+    case GraphicsOption::RippleStrength:
+        return bind<[]() -> auto& { return getSettings().remix.rippleStrength; }>(
+            0, 300, 100, 5, format_percent);
+    case GraphicsOption::RippleSize:
+        return bind<[]() -> auto& { return getSettings().remix.rippleSize; }>(
+            25, 400, 100, 5, format_percent);
+    case GraphicsOption::RippleSmoothing:
+        return bind<[]() -> auto& { return getSettings().remix.rippleSmoothing; }>(
+            0, 100, 0, 5, format_percent);
     }
     DuskLog.error("{} is an invalid GraphicsOption", static_cast<int>(option));
     abort();

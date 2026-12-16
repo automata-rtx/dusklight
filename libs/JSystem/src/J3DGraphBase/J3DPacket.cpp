@@ -12,6 +12,10 @@
 
 #if TARGET_PC
 #include <tracy/Tracy.hpp>
+#include <aurora/aurora.h>
+#include <aurora/d3d9.h>
+#include "JSystem/JUtility/JUTNameTab.h"
+#include <string_view>
 #endif
 
 J3DError J3DDisplayListObj::newDisplayList(u32 maxSize) {
@@ -378,6 +382,36 @@ void J3DShapePacket::prepareDraw() const {
     mpModel->getModelData()->syncJ3DSysFlags();
 }
 
+#if TARGET_PC
+// A material packet can group multiple instances. Scope the label to the
+// actual shape submission. No name or pointer lookup on the FIFO consumer.
+static AuroraWaterLayer waterLayer(J3DModel* model, J3DShape* shape) {
+    if (aurora_get_backend() != BACKEND_D3D9 || !shape->getMaterial()) return AURORA_WATER_NONE;
+    auto* data = model->getModelData();
+    const auto index = shape->getMaterial()->getIndex();
+    if (!data->getMaterialName() || index >= data->getMaterialNum()) return AURORA_WATER_NONE;
+    const char* label = data->getMaterialName()->getName(index);
+    if (!label) return AURORA_WATER_NONE;
+    std::string_view name(label);
+    if (name.size() < 7) return AURORA_WATER_NONE;
+    name.remove_prefix(3);
+    if (name.starts_with("MA09_")) return AURORA_WATER_SURFACE;
+    if (name.starts_with("MA06_Nigori")) return AURORA_WATER_MURK;
+    if (name == "MA06_nami_v_x") return AURORA_WATER_WAVES;
+    // Keep TakiKasan (falls) and the lake's partly independent scaled layer.
+    if (name.starts_with("MA03_WaterKasan_")) return AURORA_WATER_GLINT;
+    return AURORA_WATER_NONE;
+}
+
+static void drawShapeWithWaterGroup(J3DModel* model, J3DShape* shape, bool fast) {
+    const auto layer = waterLayer(model, shape);
+    if (layer != AURORA_WATER_NONE) aurora_d3d9_water_group(model, layer);
+    if (fast) shape->drawFast();
+    else shape->draw();
+    if (layer != AURORA_WATER_NONE) aurora_d3d9_water_group(nullptr, AURORA_WATER_NONE);
+}
+#endif
+
 void J3DShapePacket::draw() {
     if (!checkFlag(J3DShpFlag_Hidden) && mpShape != NULL) {
         prepareDraw();
@@ -393,7 +427,11 @@ void J3DShapePacket::draw() {
             mpDisplayListObj->callDL();
         }
 
+#if TARGET_PC
+        drawShapeWithWaterGroup(mpModel, mpShape, false);
+#else
         mpShape->draw();
+#endif
     }
 }
 
@@ -409,7 +447,11 @@ void J3DShapePacket::drawFast() {
             J3DDifferedTexMtx::sTexGenBlock = NULL;
         }
 
+#if TARGET_PC
+        drawShapeWithWaterGroup(mpModel, mpShape, true);
+#else
         mpShape->drawFast();
+#endif
     }
 }
 

@@ -6,6 +6,7 @@
 #include "dusk/ui/ui.hpp"
 
 #include <aurora/aurora.h>
+#include <aurora/d3d9.h>
 #include <dolphin/vi.h>
 
 namespace dusk {
@@ -22,6 +23,12 @@ UserSettings g_userSettings = {
         .lastWindowWidth {"video.lastWindowWidth", 0},
         .lastWindowHeight {"video.lastWindowHeight", 0},
         .uiScale {"video.uiScale", 100},
+    },
+
+    .remix = {
+        .rippleStrength {"remix.rippleStrength", 100},
+        .rippleSize {"remix.rippleSize", 100},
+        .rippleSmoothing {"remix.rippleSmoothing", 0},
     },
 
     .audio = {
@@ -250,6 +257,12 @@ void applyResampler(Resampler resampler) {
     }
 }
 
+void applyRemixWaterSettings() {
+    const auto& water = getSettings().remix;
+    aurora_d3d9_set_water_ripples(water.rippleStrength.getValue(), water.rippleSize.getValue(),
+        water.rippleSmoothing.getValue());
+}
+
 void registerSettings() {
     // Video
     Register(g_userSettings.video.enableFullscreen);
@@ -263,6 +276,11 @@ void registerSettings() {
     Register(g_userSettings.video.lastWindowHeight);
     Register(g_userSettings.video.uiScale,
         [](const int&, const int&) { dusk::ui::apply_scale(); });
+
+    const auto updateWater = [](const int&, const int&) { applyRemixWaterSettings(); };
+    Register(g_userSettings.remix.rippleStrength, updateWater);
+    Register(g_userSettings.remix.rippleSize, updateWater);
+    Register(g_userSettings.remix.rippleSmoothing, updateWater);
 
     // Audio
     Register(g_userSettings.audio.outputMode);

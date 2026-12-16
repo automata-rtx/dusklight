@@ -29,6 +29,8 @@ UserSettings g_userSettings = {
         .rippleStrength {"remix.rippleStrength", 100},
         .rippleSize {"remix.rippleSize", 100},
         .rippleSmoothing {"remix.rippleSmoothing", 0},
+        .waterDensity {"remix.waterDensity", 25},
+        .proceduralWater {"remix.proceduralWater", false},
     },
 
     .audio = {
@@ -257,10 +259,16 @@ void applyResampler(Resampler resampler) {
     }
 }
 
-void applyRemixWaterSettings() {
+static void applyWaterParameters() {
     const auto& water = getSettings().remix;
     aurora_d3d9_set_water_ripples(water.rippleStrength.getValue(), water.rippleSize.getValue(),
         water.rippleSmoothing.getValue());
+    aurora_d3d9_set_water_density(water.waterDensity.getValue());
+}
+
+void applyRemixWaterSettings() {
+    applyWaterParameters();
+    aurora_d3d9_set_procedural_water(getSettings().remix.proceduralWater.getValue());
 }
 
 void registerSettings() {
@@ -277,10 +285,14 @@ void registerSettings() {
     Register(g_userSettings.video.uiScale,
         [](const int&, const int&) { dusk::ui::apply_scale(); });
 
-    const auto updateWater = [](const int&, const int&) { applyRemixWaterSettings(); };
+    const auto updateWater = [](const int&, const int&) { applyWaterParameters(); };
     Register(g_userSettings.remix.rippleStrength, updateWater);
     Register(g_userSettings.remix.rippleSize, updateWater);
     Register(g_userSettings.remix.rippleSmoothing, updateWater);
+    Register(g_userSettings.remix.waterDensity, updateWater);
+    Register(g_userSettings.remix.proceduralWater, [](const bool&, const bool&) {
+        aurora_d3d9_set_procedural_water(getSettings().remix.proceduralWater.getValue());
+    });
 
     // Audio
     Register(g_userSettings.audio.outputMode);

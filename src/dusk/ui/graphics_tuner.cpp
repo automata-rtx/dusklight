@@ -173,6 +173,13 @@ const GraphicsSetting& GraphicsSetting::of(GraphicsOption option) {
     case GraphicsOption::RippleSmoothing:
         return bind<[]() -> auto& { return getSettings().remix.rippleSmoothing; }>(
             0, 100, 0, 5, format_percent);
+    case GraphicsOption::WaterDensity:
+        return bind<[]() -> auto& { return getSettings().remix.waterDensity; }>(
+            0, 300, getSettings().remix.waterDensity.getDefaultValue(), 5, format_percent);
+    case GraphicsOption::RippleSource:
+        return bind<[]() -> auto& { return getSettings().remix.proceduralWater; }>(
+            0, 1, getSettings().remix.proceduralWater.getDefaultValue(), 1,
+            [](int value) -> Rml::String { return value ? "Procedural" : "Converted"; });
     }
     DuskLog.error("{} is an invalid GraphicsOption", static_cast<int>(option));
     abort();

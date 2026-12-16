@@ -14,6 +14,7 @@
 #include <tracy/Tracy.hpp>
 #include <aurora/aurora.h>
 #include <aurora/d3d9.h>
+#include "dusk/terrain_overlay.hpp"
 #include "JSystem/JUtility/JUTNameTab.h"
 #include <string_view>
 #endif
@@ -396,19 +397,27 @@ static AuroraWaterLayer waterLayer(J3DModel* model, J3DShape* shape) {
     if (name.size() < 7) return AURORA_WATER_NONE;
     name.remove_prefix(3);
     if (name.starts_with("MA09_")) return AURORA_WATER_SURFACE;
-    if (name.starts_with("MA06_Nigori")) return AURORA_WATER_MURK;
+    // City in the Sky uses lowercase nigori. Faron uses just water.
+    // Aurora still requires the actual murk TEV equation and mask.
+    if (name.starts_with("MA06_Nigori") || name == "MA06_nigoriWater_v_x" ||
+        name == "MA06_water_v_x" || name == "MA06_Water_v_x") return AURORA_WATER_MURK;
     if (name == "MA06_nami_v_x") return AURORA_WATER_WAVES;
     // Keep TakiKasan (falls) and the lake's partly independent scaled layer.
     if (name.starts_with("MA03_WaterKasan_")) return AURORA_WATER_GLINT;
     return AURORA_WATER_NONE;
 }
 
-static void drawShapeWithWaterGroup(J3DModel* model, J3DShape* shape, bool fast) {
+static void drawTaggedShape(J3DShapePacket& packet, bool fast) {
+    auto* model = packet.getModel();
+    auto* shape = packet.getShape();
     const auto layer = waterLayer(model, shape);
+    const bool overlay = layer == AURORA_WATER_NONE && packet.checkFlag(dusk::terrain::OverlayCandidate);
+    if (overlay) aurora_d3d9_terrain_overlay(1);
     if (layer != AURORA_WATER_NONE) aurora_d3d9_water_group(model, layer);
     if (fast) shape->drawFast();
     else shape->draw();
     if (layer != AURORA_WATER_NONE) aurora_d3d9_water_group(nullptr, AURORA_WATER_NONE);
+    if (overlay) aurora_d3d9_terrain_overlay(0);
 }
 #endif
 
@@ -428,7 +437,7 @@ void J3DShapePacket::draw() {
         }
 
 #if TARGET_PC
-        drawShapeWithWaterGroup(mpModel, mpShape, false);
+        drawTaggedShape(*this, false);
 #else
         mpShape->draw();
 #endif
@@ -448,7 +457,7 @@ void J3DShapePacket::drawFast() {
         }
 
 #if TARGET_PC
-        drawShapeWithWaterGroup(mpModel, mpShape, true);
+        drawTaggedShape(*this, true);
 #else
         mpShape->drawFast();
 #endif

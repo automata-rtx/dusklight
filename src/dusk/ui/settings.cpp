@@ -408,15 +408,33 @@ RemixWindow::RemixWindow() {
         auto& leftPane = add_child<Pane>(content, Pane::Type::Controlled);
         auto& rightPane = add_child<Pane>(content, Pane::Type::Uncontrolled);
 
-        leftPane.add_section("Surface Ripples");
+        leftPane.add_section("Water");
         rightPane.add_section("Live Preview");
         rightPane.add_text("Choose a setting to preview it over the scene. Use the arrows to adjust "
                            "the value, then select Return to save it.");
         rightPane.add_section("Water Detail");
-        rightPane.add_text("These controls use the game's original ripple textures. Water without "
-                           "a ripple texture stays smooth.");
+        rightPane.add_text("Density affects both sources. Strength, size and smoothing adjust "
+                           "converted ripples only.");
         if (!aurora_d3d9_has_water_materials()) {
             leftPane.add_text("These settings take effect when using the Dusklight Remix runtime.");
+        } else if (!aurora_d3d9_has_water_density()) {
+            leftPane.add_text("Update the Dusklight Remix runtime to adjust water density.");
+        }
+        if (aurora_d3d9_has_procedural_water()) {
+            graphics_tuner_control(*this, leftPane, rightPane, {
+                .option = GraphicsOption::RippleSource,
+                .title = "Ripple Source",
+                .helpText = "Converted uses the game's ripple textures. Procedural uses Remix wind "
+                            "waves on horizontal water and may cost more GPU time.",
+            });
+        }
+        if (aurora_d3d9_has_water_density()) {
+            graphics_tuner_control(*this, leftPane, rightPane, {
+                .option = GraphicsOption::WaterDensity,
+                .title = "Water Density",
+                .helpText = "Lower to see deeper through the water. At 50% you can see twice as far "
+                            "through the same tint. At 0% only reflections and refraction remain.",
+            });
         }
         graphics_tuner_control(*this, leftPane, rightPane, {
             .option = GraphicsOption::RippleStrength,

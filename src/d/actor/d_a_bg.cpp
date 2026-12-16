@@ -20,6 +20,7 @@
 
 #if TARGET_PC
 #include <aurora/aurora.h>
+#include "dusk/terrain_overlay.hpp"
 #endif
 
 const char* daBg_c::setArcName() {
@@ -201,6 +202,21 @@ int daBg_c::createHeap() {
             if (bgPart->model == NULL) {
                 return 0;
             }
+
+#if TARGET_PC
+            // Limit the name heuristic to room geometry, once per model instance.
+            if (aurora_get_backend() == BACKEND_D3D9 && modelData->getMaterialName()) {
+                for (u16 j = 0; j < modelData->getShapeNum(); ++j) {
+                    auto* packet = bgPart->model->getShapePacket(j);
+                    auto* mat = packet->getShape()->getMaterial();
+                    if (!mat || mat->getIndex() >= modelData->getMaterialNum()) continue;
+                    const char* label = modelData->getMaterialName()->getName(mat->getIndex());
+                    if (label && dusk::terrain::overlay_name(dComIfGp_getStartStageName(), roomNo, label)) {
+                        packet->onFlag(dusk::terrain::OverlayCandidate);
+                    }
+                }
+            }
+#endif
 
             bgPart->tevstr = JKR_NEW dKy_tevstr_c();
             if (bgPart->tevstr == NULL) {

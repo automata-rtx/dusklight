@@ -51,6 +51,8 @@ enum class GraphicsOption {
     RippleStrength,
     RippleSize,
     RippleSmoothing,
+    WaterDensity,
+    RippleSource,
 };
 
 struct GraphicsSetting {

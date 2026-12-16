@@ -190,6 +190,8 @@ struct UserSettings {
         ConfigVar<int> rippleStrength;
         ConfigVar<int> rippleSize;
         ConfigVar<int> rippleSmoothing;
+        ConfigVar<int> waterDensity;
+        ConfigVar<bool> proceduralWater;
     } remix;
 
     struct {

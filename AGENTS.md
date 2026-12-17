@@ -8,3 +8,4 @@ Keep the existing renderer useful as a control. Trace game intent through J3D, A
 and the Remix receiver before changing shared draw behaviour. Record cross-project
 findings in the umbrella guide and local implementation details here. If guidance
 conflicts with the sources, check the actual pins and correct the guidance.
+See [Twilight inputs](docs/RemixTwilight.md) for room lights, camera fill and shape ownership.

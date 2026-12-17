@@ -4,9 +4,10 @@
 #include <string_view>
 
 namespace dusk::terrain {
-// Private bit of the room instance's J3DShapePacket::mFlags, never J3DShape
+// Private bits of the room instance's J3DShapePacket::mFlags, never J3DShape
 // or the shared material. The packet's lock and visibility bits are independent.
 inline constexpr unsigned OverlayCandidate = 1u << 31;
+inline constexpr unsigned RigidRoom = 1u << 29; // bit 30 belongs to architectural normals
 
 constexpr bool road_name(std::string_view name) {
     if (!name.ends_with("_v_x")) return false;

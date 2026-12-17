@@ -37,6 +37,7 @@
 #include <algorithm>
 #include <aurora/aurora.h>
 #include <aurora/d3d9.h>
+#include "dusk/twilight_lighting.hpp"
 #include "dusk/game_clock.h"
 #include "dusk/interp/material.h"
 #include "dusk/imgui/ImGuiBloomWindow.hpp"
@@ -8382,11 +8383,24 @@ void dKy_setLight_init() {
     }
 }
 
+#if TARGET_PC
+static void submitTwilightLights(dScnKy_env_light_c* kankyo);
+#endif
+
 void dKy_setLight() {
     dScnKy_env_light_c* kankyo = dKy_getEnvlight();
     kankyo->sun_light_pos = kankyo->sun_pos;
 #if TARGET_PC
-    if (aurora_get_backend() != BACKEND_D3D9 || !dKy_SunMoon_Light_Check()) {
+    if (aurora_get_backend() != BACKEND_D3D9) {
+        return;
+    }
+    if (dKy_darkworld_check()) {
+        if (aurora_d3d9_has_twilight_lights() && !daPy_py_c::checkNowWolfPowerUp()) {
+            submitTwilightLights(kankyo);
+        }
+        return;
+    }
+    if (!dKy_SunMoon_Light_Check()) {
         return;
     }
 
@@ -8467,6 +8481,55 @@ BOOL dKy_lightswitch_check(stage_pure_lightvec_info_class* stage_light_info_p, c
 
     return is_switch;
 }
+
+#if TARGET_PC
+static void submitTwilightLights(dScnKy_env_light_c* kankyo) {
+    const auto* camera = dComIfGp_getCamera(0);
+    const int room = dComIfGp_roomControl_getStayNo();
+    if (!camera || room < 0 || room >= 64 || kankyo->bg_light_influence <= 0.f) return;
+    auto* status = dComIfGp_roomControl_getStatusRoomDt(room);
+    auto* lights = status ? status->getLightVecInfo() : nullptr;
+    if (!lights) return;
+
+    // Authoring positions can be over 100,000 units away. Use a fixed room
+    // reference to avoid switching light models as the camera pans or dives.
+    const auto* starts = status->getPlayer();
+    const stage_actor_data_class* entries = nullptr;
+    if (starts) entries = starts->m_entries;
+    const int count = entries ? status->getPlayerNum() : 0;
+    const bool outdoors = dKy_Outdoor_check();
+    cXyz anchor = camera->view.lookat.center;
+    if (count) {
+        anchor.set(0.f, 0.f, 0.f);
+        for (int i = 0; i < count; ++i) {
+            const auto& pos = entries[i].base.position;
+            anchor += cXyz(pos.x, pos.y, pos.z);
+        }
+        anchor *= 1.f / count;
+    }
+
+    // dKy_setLight_nowroom_common also caps oversized room tables at six.
+    for (int i = 0; i < AURORA_TWILIGHT_LIGHTS && i < status->getLightVecInfoNum(); ++i) {
+        const auto& color = kankyo->dungeonlight_col[i];
+        if ((color.r <= 0 && color.g <= 0 && color.b <= 0) || !dKy_lightswitch_check(&lights[i], room)) continue;
+        const auto& pos = lights[i].position;
+        const cXyz source(pos.x, pos.y, pos.z);
+        const auto offset = camera->view.lookat.center - source;
+        const float length = offset.abs();
+        const float roomDistance = (anchor - source).abs();
+        const auto travel = length > 0.001f ? offset * (1.f / length) : cXyz(0.f, -1.f, 0.f);
+        AuroraTwilightLight light{{travel.x, travel.y, travel.z}, {}, 0.f, {source.x, source.y, source.z}};
+        const float gain = dusk::twilight::configure(light, lights[i], outdoors, source.y > anchor.y,
+                                                     roomDistance, count > 0);
+        const float scale = gain * kankyo->bg_light_influence / 255.f;
+        const auto channel = [scale](int c) { return std::clamp(c, 0, 255) * scale; };
+        light.radiance[0] = channel(color.r);
+        light.radiance[1] = channel(color.g);
+        light.radiance[2] = channel(color.b);
+        aurora_d3d9_set_twilight_light(i, &light);
+    }
+}
+#endif
 
 void dKy_setLight_nowroom_common(char room_no, f32 light_ratio) {
     dScnKy_env_light_c* kankyo = dKy_getEnvlight();

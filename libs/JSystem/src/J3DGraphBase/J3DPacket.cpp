@@ -421,6 +421,10 @@ static void drawTaggedShape(J3DShapePacket& packet, bool fast) {
     if (traceFog) aurora_d3d9_fog_label(label);
     const bool overlay = layer == AURORA_WATER_NONE && packet.checkFlag(dusk::terrain::OverlayCandidate);
     const bool wall = layer == AURORA_WATER_NONE && !overlay && packet.checkFlag(dusk::architecture::WallCandidate);
+    // Room instances can outlive a Twilight transition. Snapshot the realm with this shape's FIFO draws.
+    const bool twilightRoom = layer == AURORA_WATER_NONE && !overlay && packet.checkFlag(dusk::terrain::RigidRoom) &&
+                              dKy_darkworld_check();
+    if (twilightRoom) aurora_d3d9_twilight_room(1);
     if (wall) aurora_d3d9_wall_group(1);
     if (overlay) aurora_d3d9_terrain_overlay(1);
     if (layer != AURORA_WATER_NONE) {
@@ -432,6 +436,7 @@ static void drawTaggedShape(J3DShapePacket& packet, bool fast) {
     if (layer != AURORA_WATER_NONE) aurora_d3d9_water_group(nullptr, AURORA_WATER_NONE);
     if (overlay) aurora_d3d9_terrain_overlay(0);
     if (wall) aurora_d3d9_wall_group(0);
+    if (twilightRoom) aurora_d3d9_twilight_room(0);
     if (traceFog) aurora_d3d9_fog_label(nullptr);
 }
 #endif

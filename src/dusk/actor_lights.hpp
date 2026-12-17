@@ -1,6 +1,7 @@
 #pragma once
 
 #include <aurora/d3d9.h>
+#include <algorithm>
 #include <vector>
 
 #include "d/actor/d_a_alink.h"
@@ -34,6 +35,31 @@ inline void append_actor_light(std::vector<AuroraLocalLight>& lights, unsigned s
                       red * scale, green * scale, blue * scale});
 }
 
+inline void append_twilight_camera_light(std::vector<AuroraLocalLight>& lights, unsigned scene,
+                                         const daAlink_c& player) {
+    if (!aurora_d3d9_has_twilight_lights() || !dKy_darkworld_check() || daPy_py_c::checkNowWolfPowerUp()) return;
+    // dKy_twilight_camelight_set owns the stage exceptions and marks its
+    // active camera light with alpha 254. Alpha 253 is a different effect.
+    for (int i = 0; i < 6; ++i) {
+        const auto& light = g_env_light.field_0x0c18[i];
+        if (light.field_0x26 != 1 || light.mColor.a != 254 || light.mRefDistance <= 0.f) continue;
+        const auto pivot = player.current.pos + cXyz(0.f, 60.f, 0.f);
+        const auto offset = light.mPos - pivot;
+        const float distance = offset.abs();
+        if (distance < 2.f) return;
+        // Indoors bring the source close enough to clear the ceiling. Outside
+        // preserve its location, limiting compensation for distant cutscenes.
+        const bool outdoors = dKy_Outdoor_check();
+        const float d = outdoors ? std::min(distance, 2500.f) :
+                                   std::clamp(light.mRefDistance * 316.22f * 0.42f, 155.f, 170.f);
+        const auto pos = outdoors ? light.mPos : pivot + offset * (d / distance);
+        const float power = (outdoors ? 0.065f : 0.10f) * d * d * 0.01f;
+        append_actor_light(lights, scene, &player, 254, pos, 0.16f * d, power, 1.f,
+                           light.mColor.r, light.mColor.g, light.mColor.b);
+        return;
+    }
+}
+
 // Called once for each fully created actor. The temporary BossLight path uses
 // the same warm colour as the permanent point light but retains a fade after
 // extinguishing. Its actor's LIGHT_INFLUENCE can be uninitialized in that mode.
@@ -56,6 +82,7 @@ inline void append_fixture_lights(fopAc_ac_c* actor, unsigned scene, std::vector
     switch (fopAcM_GetProfName(actor)) {
     case fpcNm_ALINK_e: {
         auto& player = *static_cast<daAlink_c*>(actor);
+        append_twilight_camera_light(lights, scene, player);
         // The source selector also serves wolf vision and the light sword.
         // Require the lantern's own flame and only sample its current burn level.
         const auto* flame = player.getKandelaarFlamePos();

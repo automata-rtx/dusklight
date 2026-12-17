@@ -412,6 +412,48 @@ static AuroraWaterLayer waterLayer(const char* label) {
     return AURORA_WATER_NONE;
 }
 
+static AuroraEmission solidEmission(J3DModel* model, J3DShape* shape, const char* label) {
+    if (!label) return AURORA_EMISSION_NONE;
+    auto* data = model->getModelData();
+    const auto count = data->getMaterialNum();
+    const std::string_view name(label);
+    const auto has = [&](const char* other) { return data->getMaterialName()->getIndex(other) >= 0; };
+    const auto texture = [&](std::string_view expected) {
+        const auto* names = data->getTextureName();
+        const auto slot = shape->getMaterial()->getTexNo(0);
+        const char* actual = names && slot != 0xffff ? names->getName(slot) : nullptr;
+        return actual && expected == actual;
+    };
+
+    // Never tag a texture globally. The Beamos eye shares its atlas with the body.
+    if (count == 2) {
+        if (name == "cc_LB_v" && has("cc_LBSW_dodai_v")) return AURORA_EMISSION_SWITCH;
+        if (name == "aa_hikari" && has("cc_ball")) return AURORA_EMISSION_SOL;
+        if (name == "aa_hikari_v" && has("cc_ball_v")) return AURORA_EMISSION_LARGE_SOL;
+        if (name == "bmEye" && has("bmBody")) return AURORA_EMISSION_BEAMOS;
+        if (name == "bm6_eye" && has("bm6_body")) return AURORA_EMISSION_BEAMOS_RAMP;
+        if (name == "eye" && texture("dd_eye") && has("body")) return AURORA_EMISSION_EYE;
+    }
+    if (count == 4 && (name == "aa_D_hutk_heart" || name == "aa_D_hutu_heart") &&
+        texture("D_hutk_heart")) return AURORA_EMISSION_HEART;
+    // The Bombling swaps shapes on ignition. Its ordinary eyes must stay dark.
+    if (count == 5 && name == "bi_mat_eye02" && has("bi_mat_eye01")) return AURORA_EMISSION_EYE;
+    if (count <= 5 && (name == "s2_mat_mark" || name == "yamimark_mat" || name == "yb_mark_mat" ||
+                       name == "yb_mark_m" || name == "rg_mark") && texture("mark")) return AURORA_EMISSION_MARK;
+    if ((name == "aa_yogan_v" || name == "Z_Lv2R12_0530moto_aa_yogan_v") &&
+        texture("P_yogan_i4_2")) return AURORA_EMISSION_LAVA;
+    // The Temple's arch and skylight share a backing, with the grille on a separate material.
+    if (name == "aa_siro_v" && texture("lv6_siro") && has("bb_lsaku_alp_v")) return AURORA_EMISSION_SKYLIGHT;
+    // Snowpeak's unlit backing behind the grille. Other rooms use lit white geometry.
+    if (name == "aa_white_v" && texture("G_white")) {
+        const auto& lo = *shape->getMin();
+        const auto& hi = *shape->getMax();
+        // The same material also covers sloped backgrounds. Only accept vertical panels.
+        if (hi.y > lo.y && ((hi.x == lo.x) != (hi.z == lo.z))) return AURORA_EMISSION_WINDOW;
+    }
+    return AURORA_EMISSION_NONE;
+}
+
 static void drawTaggedShape(J3DShapePacket& packet, bool fast) {
     auto* model = packet.getModel();
     auto* shape = packet.getShape();
@@ -431,8 +473,11 @@ static void drawTaggedShape(J3DShapePacket& packet, bool fast) {
         const bool twilightMurk = layer == AURORA_WATER_MURK && dKy_darkworld_check();
         aurora_d3d9_water_group(model, twilightMurk ? AURORA_WATER_TWILIGHT_MURK : layer);
     }
+    const auto emission = solidEmission(model, shape, label);
+    if (emission != AURORA_EMISSION_NONE) aurora_d3d9_emission(emission);
     if (fast) shape->drawFast();
     else shape->draw();
+    if (emission != AURORA_EMISSION_NONE) aurora_d3d9_emission(AURORA_EMISSION_NONE);
     if (layer != AURORA_WATER_NONE) aurora_d3d9_water_group(nullptr, AURORA_WATER_NONE);
     if (overlay) aurora_d3d9_terrain_overlay(0);
     if (wall) aurora_d3d9_wall_group(0);

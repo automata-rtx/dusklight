@@ -1703,14 +1703,32 @@ void mDoGph_gInf_c::bloom_c::draw2() {
 
 void mDoGph_gInf_c::bloom_c::draw() {
     ZoneScoped;
+    const auto& game = dusk::getSettings().game;
+    const auto mode = game.bloomMode.getValue();
     if (aurora_get_backend() == BACKEND_D3D9) {
+        // Keep both the mono colour and the game's animated blur size. Remix
+        // extracts glow from its own scene image using this frame's GX state.
+        const auto rgba = [](GXColor c) {
+            return (u32(c.r) << 24) | (u32(c.g) << 16) | (u32(c.b) << 8) | u32(c.a);
+        };
+        const bool classic = mode == dusk::BloomMode::Classic;
+        const bool enhanced = mode == dusk::BloomMode::Dusk;
+        const float multiplier = game.bloomMultiplier.getValue();
+        const AuroraBloom bloom{
+            classic ? AURORA_BLOOM_CLASSIC : enhanced ? AURORA_BLOOM_DUSK : AURORA_BLOOM_OFF,
+            mPoint, mBlureSize, mBlureRatio, mMode == 1,
+            mEnable && (enhanced || (classic && m_buffer != nullptr)),
+            rgba(mBlendColor), rgba(mMonoColor),
+            multiplier >= 0.0f && multiplier <= 1.0f ? multiplier : 1.0f,
+        };
+        aurora_d3d9_set_bloom(&bloom);
         return;
     }
-    if (dusk::getSettings().game.bloomMode.getValue() == dusk::BloomMode::Dusk) {
+    if (mode == dusk::BloomMode::Dusk) {
         draw2();
         return;
     }
-    if (dusk::getSettings().game.bloomMode.getValue() != dusk::BloomMode::Classic) {
+    if (mode != dusk::BloomMode::Classic) {
         return;
     }
 

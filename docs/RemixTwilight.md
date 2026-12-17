@@ -2,6 +2,8 @@
 
 Use the [coordinated guide](https://github.com/automata-rtx/Dusklight-RTX/blob/main/docs/rendering/Twilight.md) for comparison settings, artist data and cross-repository tests.
 
+* Bracket both sky lists using the resolved dark-world state, even in rooms with empty lists. In `drawVrkumo`, only the Remix colour pass needs all cloud directions. Group the colour pass by its three existing texture slots when Aurora reports a sky probe. Preserve the per-cloud alpha, vertex order, reflected copies and original sun depth pass.
+
 * Use active world state from `dKy_darkworld_check()`. Let `d_stage.cpp` resolve the environment through EVLY. A stage name, a forced layer or suppressed sun alone cannot identify active Twilight.
 * [dKy_setLight](../src/d/d_kankyo.cpp) submits the current room's first six light records in slot order, matching the GX cap. Skip black and switched-off entries without compacting the palette. Read the resolved palette, background influence, room vectors and switches every frame. Keep the actor fixtures independent. Wolf Senses clears the room palette. Sun and moon stay suppressed.
 * [Light policy](../src/dusk/twilight_lighting.hpp) uses world position, cone, attenuation and mean player spawn. Valid spotlights use shaped spheres. Local sources use per-receiver falloff. Remote sources retain the outdoor upper/lower or indoor treatment. Keep these decisions independent of stage names. The 0.99999 reference brightness means the raw GX radius can be much smaller than the half-intensity distance.

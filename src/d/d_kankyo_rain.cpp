@@ -14,6 +14,7 @@
 #include <cstring>
 
 #if TARGET_PC
+#include <aurora/d3d9.h>
 #include "dusk/game_clock.h"
 #include "dusk/interp/frame_interpolation.h"
 #include "dusk/interp/samples.h"
@@ -4911,6 +4912,51 @@ void drawCloudShadow(Mtx drawMtx, u8** tex) {
     }
 }
 
+#if TARGET_PC
+namespace {
+struct ProbeCloud {
+    cXyz pos[4];
+    GXColor color;
+};
+
+// Submit one draw per texture. Keep each reflection beside its source in blend order.
+void drawProbeClouds(const ProbeCloud* clouds, int count, bool mirror) {
+    GXCompCnt previousCount;
+    GXCompType previousType;
+    u8 previousShift;
+    GXGetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, &previousCount, &previousType, &previousShift);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+    GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+
+    // Aurora's D3D9 decoder uses vertex RGBA directly with zero active channels.
+    // The black C1 endpoint makes the original combiner texture * cloud RGBA.
+    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    GXSetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_RASC, GX_CC_TEXC, GX_CC_ZERO);
+    GXSetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_RASA, GX_CA_TEXA, GX_CA_ZERO);
+    GXBegin(GX_QUADS, GX_VTXFMT0, count * (mirror ? 8 : 4));
+    for (int i = 0; i < count; ++i) {
+        const auto& c = clouds[i].color;
+        for (int copy = 0; copy < (mirror ? 2 : 1); ++copy) {
+            for (int v = 0; v < 4; ++v) {
+                const auto& p = clouds[i].pos[v];
+                GXPosition3f32(p.x, copy ? -p.y : p.y, p.z);
+                GXColor4u8(c.r, c.g, c.b, c.a);
+                GXTexCoord2s16((v == 1 || v == 2) ? 0xFF : 0, v >= 2 ? 0xFF : 0);
+            }
+        }
+    }
+    GXEnd();
+
+    GXSetVtxDesc(GX_VA_CLR0, GX_NONE);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, previousCount, previousType, previousShift);
+    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+    GXSetTevColorIn(GX_TEVSTAGE0, GX_CC_C1, GX_CC_C0, GX_CC_TEXC, GX_CC_ZERO);
+    GXSetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_A0, GX_CA_TEXA, GX_CA_ZERO);
+    GXSetTevColor(GX_TEVREG0, clouds[count - 1].color);
+}
+}  // namespace
+#endif
+
 void drawVrkumo(Mtx drawMtx, GXColor& color, u8** tex) {
     dKankyo_sun_Packet* sun_packet = g_env_light.mpSunPacket;
     dScnKy_env_light_c* envlight = dKy_getEnvlight();
@@ -5021,7 +5067,19 @@ void drawVrkumo(Mtx drawMtx, GXColor& color, u8** tex) {
         }
     }
 
+    const char* stage = dComIfGp_getStartStageName();
+    const bool mirrorClouds = strcmp(stage, "F_SP127") == 0 || strcmp(stage, "D_MN07") == 0 ||
+                              strcmp(stage, "D_MN08") == 0 || strcmp(stage, "D_MN07A") == 0 ||
+#if DEBUG
+                              strcmp(stage, "MIYAGI") == 0 || strcmp(stage, "T_SASA0") == 0 ||
+#endif
+                              (strcmp(stage, "F_SP103") == 0 && dComIfGp_roomControl_getStayNo() == 0);
     for (; pass < 2; pass++) {
+#if TARGET_PC
+        // Remix builds all six probe faces from the colour pass, including mirrored clouds.
+        // Keep the sun's depth-only pass limited to the camera view.
+        const bool captureProbe = pass == 1 && aurora_d3d9_has_sky_probe();
+#endif
         if (pass == 0) {
             GXSetColorUpdate(GX_DISABLE);
             GXSetClipMode(GX_CLIP_DISABLE);
@@ -5039,6 +5097,8 @@ void drawVrkumo(Mtx drawMtx, GXColor& color, u8** tex) {
             color_reg1.b = 0;
 #if TARGET_PC
             auto* loaded_texobj = load_cached_tex(texobj, (ResTIMG*)tex[j], GX_TEXMAP0);
+            ProbeCloud clouds[100];
+            int cloudCount = 0;
 #else
             dKyr_set_btitex(&texobj, (ResTIMG*)tex[j]);
 #endif
@@ -5147,11 +5207,14 @@ void drawVrkumo(Mtx drawMtx, GXColor& color, u8** tex) {
 
                     if (!(vrkumo_packet->mVrkumoEff[k].mAlpha <= 0.000001f)) {
 #if TARGET_PC
-                        GXLoadTexObj(loaded_texobj, GX_TEXMAP0);
+                        if (!captureProbe) {
+                            GXLoadTexObj(loaded_texobj, GX_TEXMAP0);
+                            GXSetTevColor(GX_TEVREG0, color);
+                        }
 #else
                         GXLoadTexObj(&texobj, GX_TEXMAP0);
-#endif
                         GXSetTevColor(GX_TEVREG0, color);
+#endif
 
                         sp60 = sp68 * (0.2f + (0.2f * (k / 100.0f)));
                         sp5C = sp68 * (0.55f + (0.3f * (k / 100.0f)));
@@ -5277,6 +5340,12 @@ void drawVrkumo(Mtx drawMtx, GXColor& color, u8** tex) {
                         pos[2] += camera->view.lookat.eye;
                         pos[3] += camera->view.lookat.eye;
 
+#if TARGET_PC
+                        if (captureProbe) {
+                            clouds[cloudCount++] = {{pos[0], pos[1], pos[2], pos[3]}, color};
+                            continue;
+                        }
+#endif
                         sp84 = 0;
                         if (dComIfGd_getView()->fovy > 40.0f) {
                             cXyz spF0;
@@ -5314,17 +5383,7 @@ void drawVrkumo(Mtx drawMtx, GXColor& color, u8** tex) {
                             GXEnd();
                         }
 
-                        if (strcmp(dComIfGp_getStartStageName(), "F_SP127") == 0 ||
-                            strcmp(dComIfGp_getStartStageName(), "D_MN07") == 0 ||
-                            strcmp(dComIfGp_getStartStageName(), "D_MN08") == 0 ||
-                            strcmp(dComIfGp_getStartStageName(), "D_MN07A") == 0 ||
-                            strcmp(dComIfGp_getStartStageName(), "D_MN07A") == 0 ||
-#if DEBUG
-                            strcmp(dComIfGp_getStartStageName(), "MIYAGI") == 0 ||
-                            strcmp(dComIfGp_getStartStageName(), "T_SASA0") == 0 ||
-#endif
-                            (strcmp(dComIfGp_getStartStageName(), "F_SP103") == 0 && dComIfGp_roomControl_getStayNo() == 0))
-                        {
+                        if (mirrorClouds) {
                             sp84 = 0;
                             if (dComIfGd_getView()->fovy > 40.0f) {
                                 cXyz spE4;
@@ -5376,6 +5435,9 @@ void drawVrkumo(Mtx drawMtx, GXColor& color, u8** tex) {
                 }
             }
 
+#if TARGET_PC
+            if (cloudCount) drawProbeClouds(clouds, cloudCount, mirrorClouds);
+#endif
             sp88 = 1;
         }
 

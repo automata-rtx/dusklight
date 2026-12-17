@@ -192,6 +192,10 @@ struct UserSettings {
         ConfigVar<int> rippleSmoothing;
         ConfigVar<int> waterDensity;
         ConfigVar<bool> proceduralWater;
+        ConfigVar<bool> tunedWaves;
+        ConfigVar<int> waveLengthCm;
+        ConfigVar<bool> waterScattering;
+        ConfigVar<bool> architecturalNormals;
     } remix;
 
     struct {
@@ -376,6 +380,7 @@ void registerSettings();
 void applyInternalResolutionScale(int scale);
 void applyResampler(Resampler resampler);
 void applyRemixWaterSettings();
+bool architecturalNormalsEnabled();
 
 inline bool isLetterboxingDisabled(bool inCutscene) {
     const auto mode = getSettings().game.disableLetterboxing.getValue();

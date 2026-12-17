@@ -1,0 +1,164 @@
+#pragma once
+
+#include <aurora/d3d9.h>
+#include <vector>
+
+#include "d/actor/d_a_alink.h"
+#include "d/actor/d_a_tbox.h"
+#include "f_op/f_op_actor_iter.h"
+#include "d/actor/d_a_obj_fireWood.h"
+#include "d/actor/d_a_obj_fireWood2.h"
+#include "d/actor/d_a_obj_ktOnFire.h"
+#include "d/actor/d_a_obj_lv1Candle00.h"
+#include "d/actor/d_a_obj_lv1Candle01.h"
+#include "d/actor/d_a_obj_lv2Candle.h"
+#include "d/actor/d_a_obj_lv3Candle.h"
+#include "d/actor/d_a_obj_poCandle.h"
+#include "d/actor/d_a_obj_timeFire.h"
+#include "d/actor/d_a_obj_TvCdlst.h"
+#include "f_pc/f_pc_name.h"
+
+namespace dusk {
+
+// Power is calibrated at radius 10 and the vanilla torch's red channel (188).
+// Preserve RGB ratios and animated dimming. Compensate for sphere surface area
+// so adjusting shadow softness leaves total emitted flux unchanged.
+inline void append_actor_light(std::vector<AuroraLocalLight>& lights, unsigned scene, const fopAc_ac_c* actor,
+                               unsigned role, const cXyz& pos, float radius, float power, float strength,
+                               float red, float green, float blue) {
+    if (strength < 1e-6f || radius <= 0.f || power <= 0.f || (red <= 0.f && green <= 0.f && blue <= 0.f)) {
+        return;
+    }
+    const float scale = power * strength * (100.f / 188.f) / (radius * radius);
+    lights.push_back({scene, fopAcM_GetID(actor), role, pos.x, pos.y, pos.z, radius,
+                      red * scale, green * scale, blue * scale});
+}
+
+// Called once for each fully created actor. The temporary BossLight path uses
+// the same warm colour as the permanent point light but retains a fade after
+// extinguishing. Its actor's LIGHT_INFLUENCE can be uninitialized in that mode.
+inline void append_fixture_lights(fopAc_ac_c* actor, unsigned scene, std::vector<AuroraLocalLight>& lights) {
+    struct Fixture {
+        float radius;
+        float power;
+    };
+    constexpr Fixture fire{7.f, 100.f};
+    constexpr Fixture brazier{10.f, 100.f};
+    constexpr Fixture candle{5.f, 20.f};
+    auto emit = [&](Fixture fixture, const cXyz& pos, float strength, const LIGHT_INFLUENCE* point = nullptr) {
+        append_actor_light(lights, scene, actor, 0, pos, fixture.radius, fixture.power, strength,
+                           point ? point->mColor.r : 188, point ? point->mColor.g : 102,
+                           point ? point->mColor.b : 66);
+    };
+
+    // The copied process name of fireWd2 aliases Lv1Cdl00. Only the requested
+    // profile identifies which actor layout we can read.
+    switch (fopAcM_GetProfName(actor)) {
+    case fpcNm_ALINK_e: {
+        auto& player = *static_cast<daAlink_c*>(actor);
+        // The source selector also serves wolf vision and the light sword.
+        // Require the lantern's own flame and only sample its current burn level.
+        const auto* flame = player.getKandelaarFlamePos();
+        if (!flame || !player.mpHIO ||
+            (player.mEquipItem == 0x103 && player.checkNoResetFlg3(daPy_py_c::FLG3_UNK_100000))) break;
+        const auto& lamp = player.mpHIO->mItem.mLanternPL.m;
+        if (lamp.mPower > 0.f) {
+            append_actor_light(lights, scene, actor, 0, *flame, 5.f, 42.f, player.field_0x33fc / lamp.mPower,
+                               lamp.mColorR, lamp.mColorG, lamp.mColorB);
+        }
+        break;
+    }
+    case fpcNm_TBOX_e: {
+        auto& box = *static_cast<daTbox_c*>(actor);
+        // OpenInit_com enables the effect only for special rewards. The game
+        // cuts it on frame 152 even though demoProcOpen keeps writing mPow.
+        if (box.flagCheck(8) && box.flagCheck(0x10) && box.mDemoFrame < 152) {
+            emit({12.f, 80.f}, box.mLight.mPosition, box.mLight.mPow / 70.f, &box.mLight);
+        }
+        break;
+    }
+    case fpcNm_Obj_FireWood_e: {
+        const auto& a = *static_cast<daFireWood_c*>(actor);
+        emit(fire, a.mLightPos, a.mIsLit, &a.mLightInfluence);
+        break;
+    }
+    case fpcNm_Obj_FireWood2_e: {
+        const auto& a = *static_cast<daFireWood2_c*>(actor);
+        emit(brazier, a.mLightPos, a.mIsPLight ? a.mIsLit : a.mBossLightStrength,
+             a.mIsPLight ? &a.mLightInfluence : nullptr);
+        break;
+    }
+    case fpcNm_Obj_TimeFire_e: {
+        const auto& a = *static_cast<daTimeFire_c*>(actor);
+        // The actor already evaluated the switch and time interval, including midnight.
+        emit(fire, a.mLightInfluence.mPosition, a.field_0x56d, &a.mLightInfluence);
+        break;
+    }
+    case fpcNm_Tag_KtOnFire_e: {
+        const auto& a = *static_cast<daKtOnFire_c*>(actor);
+        emit(fire, a.mLightPos, a.field_0x6e2, &a.mLight);
+        break;
+    }
+    case fpcNm_Obj_Lv1Cdl00_e: {
+        const auto& a = *static_cast<daLv1Cdl00_c*>(actor);
+        // Type 2 drives both vanilla paths. Use the fade once for the single flame.
+        emit(candle, a.mLightPos, a.mLightType == 1 ? a.mIsLit : a.mIntensity,
+             a.mLightType == 1 || a.mLightType == 2 ? &a.mLight : nullptr);
+        break;
+    }
+    case fpcNm_Obj_Lv1Cdl01_e: {
+        const auto& a = *static_cast<daLv1Cdl01_c*>(actor);
+        emit(candle, a.mLightPos, a.mLightType ? a.mIsLit : a.mIntensity, a.mLightType ? &a.mLight : nullptr);
+        break;
+    }
+    case fpcNm_Obj_Lv2Candle_e: {
+        const auto& a = *static_cast<daLv2Candle_c*>(actor);
+        // Animated point lights freeze mIntensity on cut. The temporary path
+        // continues to ramp it down. Unanimated point lights never write it.
+        if (a.mLightType) {
+            if (a.mIsLit) emit(candle, a.mLightPos, a.mLightAnm == 0xf ? 1.f : a.mIntensity, &a.mLight);
+        } else {
+            emit(candle, a.mLightPos, a.mIntensity);
+        }
+        break;
+    }
+    case fpcNm_Obj_Lv3Candle_e: {
+        const auto& a = *static_cast<daLv3Candle_c*>(actor);
+        // mIsLit selects the light path. Both variants burn continuously.
+        emit(candle, a.mLightPos, a.mIsLit ? 1.f : a.mIntensity, a.mIsLit ? &a.mLight : nullptr);
+        break;
+    }
+    case fpcNm_Obj_TvCdlst_e: {
+        const auto& a = *static_cast<daTvCdlst_c*>(actor);
+        emit(candle, a.field_0x700, a.mLightType ? a.field_0x6f8 : a.field_0x710,
+             a.mLightType ? &a.mLight : nullptr);
+        break;
+    }
+    case fpcNm_Obj_poCandle_e: {
+        const auto& a = *static_cast<daPoCandle_c*>(actor);
+        emit(candle, a.mLightPos, a.mLightType ? a.mOnPlight : a.mPlightRefDist,
+             a.mLightType ? &a.mLight : nullptr);
+        break;
+    }
+    }
+}
+
+// Paint observes the same world as the draws in both coupled and decoupled
+// simulation. Walk the live queue, including off-screen lamps casting into view.
+inline void submit_actor_lights() {
+    if (!aurora_d3d9_has_local_lights()) return;
+    static std::vector<AuroraLocalLight> lights;
+    lights.clear();
+    unsigned scene = dStage_roomControl_c::getProcID();
+    fopAcIt_Executor([](void* object, void* data) {
+        auto* actor = static_cast<fopAc_ac_c*>(object);
+        // fpcEx_ToLineQ marks active processes 2, fpcEx_ExecuteQTo marks removal 3.
+        if (actor->state.init_state == 2) {
+            append_fixture_lights(actor, *static_cast<const unsigned*>(data), lights);
+        }
+        return 1;
+    }, &scene);
+    aurora_d3d9_set_local_lights(lights.data(), static_cast<unsigned>(lights.size()));
+}
+
+} // namespace dusk

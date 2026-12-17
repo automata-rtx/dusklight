@@ -14,6 +14,7 @@
 #include <tracy/Tracy.hpp>
 #include <aurora/aurora.h>
 #include <aurora/d3d9.h>
+#include "dusk/architectural_normals.hpp"
 #include "dusk/terrain_overlay.hpp"
 #include "JSystem/JUtility/JUTNameTab.h"
 #include <string_view>
@@ -412,12 +413,15 @@ static void drawTaggedShape(J3DShapePacket& packet, bool fast) {
     auto* shape = packet.getShape();
     const auto layer = waterLayer(model, shape);
     const bool overlay = layer == AURORA_WATER_NONE && packet.checkFlag(dusk::terrain::OverlayCandidate);
+    const bool wall = layer == AURORA_WATER_NONE && !overlay && packet.checkFlag(dusk::architecture::WallCandidate);
+    if (wall) aurora_d3d9_wall_group(1);
     if (overlay) aurora_d3d9_terrain_overlay(1);
     if (layer != AURORA_WATER_NONE) aurora_d3d9_water_group(model, layer);
     if (fast) shape->drawFast();
     else shape->draw();
     if (layer != AURORA_WATER_NONE) aurora_d3d9_water_group(nullptr, AURORA_WATER_NONE);
     if (overlay) aurora_d3d9_terrain_overlay(0);
+    if (wall) aurora_d3d9_wall_group(0);
 }
 #endif
 

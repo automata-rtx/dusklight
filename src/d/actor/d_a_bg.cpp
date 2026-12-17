@@ -20,6 +20,8 @@
 
 #if TARGET_PC
 #include <aurora/aurora.h>
+#include "dusk/architectural_normals.hpp"
+#include "dusk/settings.h"
 #include "dusk/terrain_overlay.hpp"
 #endif
 
@@ -206,6 +208,8 @@ int daBg_c::createHeap() {
 #if TARGET_PC
             // Limit the name heuristic to room geometry, once per model instance.
             if (aurora_get_backend() == BACKEND_D3D9 && modelData->getMaterialName()) {
+                const bool rigidRoom = dusk::architecturalNormalsEnabled() && modelData->getJointNum() == 1 &&
+                                       !modelData->checkBBoardFlag();
                 for (u16 j = 0; j < modelData->getShapeNum(); ++j) {
                     auto* packet = bgPart->model->getShapePacket(j);
                     auto* mat = packet->getShape()->getMaterial();
@@ -213,6 +217,13 @@ int daBg_c::createHeap() {
                     const char* label = modelData->getMaterialName()->getName(mat->getIndex());
                     if (label && dusk::terrain::overlay_name(dComIfGp_getStartStageName(), roomNo, label)) {
                         packet->onFlag(dusk::terrain::OverlayCandidate);
+                    } else if (rigidRoom && label && dusk::architecture::wall_name(label)) {
+                        auto* shape = packet->getShape();
+                        if (shape->getMtxGroupNum() != 1 || !shape->getShapeMtx(0)) continue;
+                        const auto type = shape->getShapeMtx(0)->getType();
+                        if (type == 'SMTX' || type == 'SMCV') {
+                            packet->onFlag(dusk::architecture::WallCandidate);
+                        }
                     }
                 }
             }

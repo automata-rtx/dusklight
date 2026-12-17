@@ -176,6 +176,17 @@ const GraphicsSetting& GraphicsSetting::of(GraphicsOption option) {
     case GraphicsOption::WaterDensity:
         return bind<[]() -> auto& { return getSettings().remix.waterDensity; }>(
             0, 300, getSettings().remix.waterDensity.getDefaultValue(), 5, format_percent);
+    case GraphicsOption::WaveStyle:
+        return bind<[]() -> auto& { return getSettings().remix.tunedWaves; }>(
+            0, 1, getSettings().remix.tunedWaves.getDefaultValue(), 1,
+            [](int value) -> Rml::String { return value ? "Tuned" : "Stock"; });
+    case GraphicsOption::WaveLength:
+        return bind<[]() -> auto& { return getSettings().remix.waveLengthCm; }>(
+            10, 200, getSettings().remix.waveLengthCm.getDefaultValue(), 1,
+            [](int value) { return fmt::format("{} cm", value); });
+    case GraphicsOption::WaterScattering:
+        return bind<[]() -> auto& { return getSettings().remix.waterScattering; }>(
+            0, 1, getSettings().remix.waterScattering.getDefaultValue(), 1, format_bool);
     case GraphicsOption::RippleSource:
         return bind<[]() -> auto& { return getSettings().remix.proceduralWater; }>(
             0, 1, getSettings().remix.proceduralWater.getDefaultValue(), 1,

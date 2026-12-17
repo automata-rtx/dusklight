@@ -37,6 +37,8 @@ constexpr bool road_name(std::string_view name) {
 // Some identical labels are standalone in another room, even within Faron.
 constexpr bool overlay_name(std::string_view stage, int room, std::string_view name) {
     if (road_name(name)) return true;
+    // Fishing Hole, the grass fade over the dock boards (room model shape 29).
+    if (stage == "F_SP127") return room == 0 && name == "ff_MA00_Kusa_v_x";
     if (stage == "F_SP115") {
         if (room == 0) return name == "dd_MA00_seal_v_x" || name == "ee_MA00_kusa_v_x";
         if (room == 1) return name == "dd_iz_koke_v_x" || name == "aa_box_yuka02_v_x";
@@ -53,6 +55,10 @@ static_assert(overlay_name("F_SP108", 0, "gg_MA04_KiwaKusaA_v_x"));
 static_assert(!overlay_name("F_SP108", 1, "gg_MA04_KiwaKusaA_v_x"));
 static_assert(!overlay_name("F_SP108", 6, "ff_MA04_KiwaTuti_v_x"));
 static_assert(overlay_name("F_SP115", 0, "dd_MA00_seal_v_x"));
+static_assert(overlay_name("F_SP127", 0, "ff_MA00_Kusa_v_x"));
+static_assert(!overlay_name("F_SP127", 0, "ee_MA00_Kusa02_v_x"));
+static_assert(!overlay_name("F_SP127", 1, "ff_MA00_Kusa_v_x"));
+static_assert(!overlay_name("F_SP121", 0, "ff_MA00_Kusa_v_x"));
 static_assert(!overlay_name("F_SP121", 10, "dd_MA00_Jari_A_v_x"));
 static_assert(road_name("dd_MA00_TuchiMichi_A_v_x") && road_name("ii_MA00_road1_v_x"));
 static_assert(road_name("ee_MA00_ZIshidatami_v_x") && road_name("ee_isidatami_v_x"));

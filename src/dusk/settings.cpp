@@ -30,7 +30,11 @@ UserSettings g_userSettings = {
         .rippleSize {"remix.rippleSize", 100},
         .rippleSmoothing {"remix.rippleSmoothing", 0},
         .waterDensity {"remix.waterDensity", 25},
-        .proceduralWater {"remix.proceduralWater", false},
+        .proceduralWater {"remix.proceduralWater", true},
+        .tunedWaves {"remix.tunedWaves", true},
+        .waveLengthCm {"remix.waveLengthCm", 68},
+        .waterScattering {"remix.waterScattering", true},
+        .architecturalNormals {"remix.architecturalNormals", true},
     },
 
     .audio = {
@@ -264,11 +268,26 @@ static void applyWaterParameters() {
     aurora_d3d9_set_water_ripples(water.rippleStrength.getValue(), water.rippleSize.getValue(),
         water.rippleSmoothing.getValue());
     aurora_d3d9_set_water_density(water.waterDensity.getValue());
+    aurora_d3d9_set_water_scattering(water.waterScattering.getValue());
+}
+
+static void applyWaterWaves() {
+    const auto& water = getSettings().remix;
+    if (water.proceduralWater.getValue()) {
+        aurora_d3d9_set_water_waves(water.tunedWaves.getValue(), water.waveLengthCm.getValue());
+    }
 }
 
 void applyRemixWaterSettings() {
     applyWaterParameters();
+    applyWaterWaves();
     aurora_d3d9_set_procedural_water(getSettings().remix.proceduralWater.getValue());
+}
+
+bool architecturalNormalsEnabled() {
+    // Remix reuses geometry when only normals differ. Keep one choice for the entire process.
+    static const bool enabled = getSettings().remix.architecturalNormals.getValue();
+    return enabled;
 }
 
 void registerSettings() {
@@ -290,9 +309,14 @@ void registerSettings() {
     Register(g_userSettings.remix.rippleSize, updateWater);
     Register(g_userSettings.remix.rippleSmoothing, updateWater);
     Register(g_userSettings.remix.waterDensity, updateWater);
+    Register(g_userSettings.remix.waterScattering, [](const bool&, const bool&) { applyWaterParameters(); });
+    Register(g_userSettings.remix.tunedWaves, [](const bool&, const bool&) { applyWaterWaves(); });
+    Register(g_userSettings.remix.waveLengthCm, [](const int&, const int&) { applyWaterWaves(); });
     Register(g_userSettings.remix.proceduralWater, [](const bool&, const bool&) {
+        applyWaterWaves();
         aurora_d3d9_set_procedural_water(getSettings().remix.proceduralWater.getValue());
     });
+    Register(g_userSettings.remix.architecturalNormals);
 
     // Audio
     Register(g_userSettings.audio.outputMode);

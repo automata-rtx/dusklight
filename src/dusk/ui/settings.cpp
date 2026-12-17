@@ -377,13 +377,14 @@ SelectButton& config_int_select(Pane& leftPane, Pane& rightPane, ConfigVar<int>&
 }
 
 void graphics_tuner_control(Window& window, Pane& leftPane, Pane& rightPane,
-    const GraphicsTunerProps& props) {
+    const GraphicsTunerProps& props, std::function<bool()> isDisabled = {}) {
     const auto setting = GraphicsSetting::of(props.option);
     leftPane.register_control(
         leftPane
             .add_select_button({
                 .key = props.title,
                 .getValue = [setting] { return setting.text(); },
+                .isDisabled = std::move(isDisabled),
                 .isModified = [setting] { return setting.isModified(); },
                 .submit = false,
             })
@@ -413,12 +414,14 @@ RemixWindow::RemixWindow() {
         rightPane.add_text("Choose a setting to preview it over the scene. Use the arrows to adjust "
                            "the value, then select Return to save it.");
         rightPane.add_section("Water Detail");
-        rightPane.add_text("Density affects both sources. Strength, size and smoothing adjust "
-                           "converted ripples only.");
+        rightPane.add_text("Density and scattering affect both sources. Select Procedural for wind "
+                           "waves or Converted for the game's ripple textures.");
         if (!aurora_d3d9_has_water_materials()) {
             leftPane.add_text("These settings take effect when using the Dusklight Remix runtime.");
         } else if (!aurora_d3d9_has_water_density()) {
             leftPane.add_text("Update the Dusklight Remix runtime to adjust water density.");
+        } else if (!aurora_d3d9_has_water_scattering()) {
+            leftPane.add_text("Update the Dusklight Remix runtime for water scattering.");
         }
         if (aurora_d3d9_has_procedural_water()) {
             graphics_tuner_control(*this, leftPane, rightPane, {
@@ -436,23 +439,79 @@ RemixWindow::RemixWindow() {
                             "through the same tint. At 0% only reflections and refraction remain.",
             });
         }
+        if (aurora_d3d9_has_water_scattering()) {
+            graphics_tuner_control(*this, leftPane, rightPane, {
+                .option = GraphicsOption::WaterScattering,
+                .title = "Water Scattering",
+                .helpText = "Add a soft haze in the water using the area's palette. Strongest in "
+                            "deep water. At zero density the water stays clear.",
+            });
+        }
+        leftPane.add_button("Reset Water to Defaults").on_pressed([] {
+            for (const auto option : {GraphicsOption::RippleStrength, GraphicsOption::RippleSize,
+                     GraphicsOption::RippleSmoothing, GraphicsOption::WaterDensity,
+                     GraphicsOption::WaterScattering, GraphicsOption::WaveLength,
+                     GraphicsOption::WaveStyle, GraphicsOption::RippleSource}) {
+                const auto& setting = GraphicsSetting::of(option);
+                setting.set(setting.defaultValue);
+            }
+            config::save();
+            mDoAud_seStartMenu(kSoundItemChange);
+        });
+        if (aurora_d3d9_has_procedural_water()) {
+            leftPane.add_section("Procedural");
+            graphics_tuner_control(*this, leftPane, rightPane, {
+                .option = GraphicsOption::WaveStyle,
+                .title = "Wave Style",
+                .helpText = "Stock uses Remix's original 36 cm waves. Tuned spreads waves in more "
+                            "directions and uses your chosen wavelength.",
+            }, [] { return !getSettings().remix.proceduralWater.getValue(); });
+            graphics_tuner_control(*this, leftPane, rightPane, {
+                .option = GraphicsOption::WaveLength,
+                .title = "Wavelength",
+                .helpText = "Set the peak wavelength in centimeters. Longer waves break up distant "
+                            "reflections. Wave speed follows the length.",
+            }, [] {
+                const auto& water = getSettings().remix;
+                return !water.proceduralWater.getValue() || !water.tunedWaves.getValue();
+            });
+        }
+        const auto usingProcedural = [] {
+            return aurora_d3d9_has_procedural_water() && getSettings().remix.proceduralWater.getValue();
+        };
+        leftPane.add_section("Converted");
         graphics_tuner_control(*this, leftPane, rightPane, {
             .option = GraphicsOption::RippleStrength,
             .title = "Ripple Strength",
             .helpText = "Adjust how strongly ripples bend reflections and the view through the water. "
                         "Set to 0% for a smooth surface.",
-        });
+        }, usingProcedural);
         graphics_tuner_control(*this, leftPane, rightPane, {
             .option = GraphicsOption::RippleSize,
             .title = "Ripple Size",
             .helpText = "Change the spacing of ripples. At 200%, each ripple is twice as wide.",
-        });
+        }, usingProcedural);
         graphics_tuner_control(*this, leftPane, rightPane, {
             .option = GraphicsOption::RippleSmoothing,
             .title = "Ripple Smoothing",
             .helpText = "Soften fine detail in the original ripple texture. Increase this to reduce "
                         "shimmer while keeping the broader waves.",
+        }, usingProcedural);
+    });
+
+    add_tab("Debug", [this](Rml::Element* content) {
+        auto& leftPane = add_child<Pane>(content, Pane::Type::Controlled);
+        auto& rightPane = add_child<Pane>(content, Pane::Type::Uncontrolled);
+
+        leftPane.add_section("Geometry");
+        config_bool_select(leftPane, rightPane, getSettings().remix.architecturalNormals, {
+            .key = "Correct Architectural Normals",
+            .helpText = "Correct the shading direction on flat walls so light spreads across them "
+                        "naturally. Turn this off to compare with the original normals.",
         });
+        leftPane.add_text(architecturalNormalsEnabled() ? "Correction is currently enabled."
+                                                       : "Correction is currently disabled.");
+        leftPane.add_text("Quit and relaunch Dusklight to apply changes.");
     });
 }
 

@@ -40,6 +40,7 @@
 #include "JSystem/JKernel/JKRAramArchive.h"
 
 #if TARGET_PC
+#include <aurora/d3d9.h>
 #include "dusk/autosave.h"
 #include "dusk/memory.h"
 #include "dusk/mods/item.hpp"
@@ -842,6 +843,11 @@ static int dScnPly_IsDelete(dScnPly_c i_this) {
 
 static int dScnPly_Delete(dScnPly_c* i_this) {
     UNUSED(i_this);
+
+#if TARGET_PC
+    // A scene transition can stop painting the world before the next snapshot.
+    aurora_d3d9_set_local_lights(nullptr, 0);
+#endif
 
     #if VERSION == VERSION_SHIELD_DEBUG
     for (int i = 0; i < 32; i++) {

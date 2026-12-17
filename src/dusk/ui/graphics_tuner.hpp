@@ -53,6 +53,9 @@ enum class GraphicsOption {
     RippleSmoothing,
     WaterDensity,
     RippleSource,
+    WaveStyle,
+    WaveLength,
+    WaterScattering,
 };
 
 struct GraphicsSetting {

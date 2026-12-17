@@ -46,6 +46,7 @@
 #endif
 
 #if TARGET_PC
+#include "dusk/actor_lights.hpp"
 #include "dusk/dusk.h"
 #include "dusk/game_clock.h"
 #include "dusk/gfx.hpp"
@@ -2191,6 +2192,7 @@ int mDoGph_Painter() {
     }
 
 #if TARGET_PC
+    dusk::submit_actor_lights();
     dusk::g_imguiConsole.PreDraw();
 #endif
 

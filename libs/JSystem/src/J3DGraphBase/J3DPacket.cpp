@@ -14,6 +14,7 @@
 #include <tracy/Tracy.hpp>
 #include <aurora/aurora.h>
 #include <aurora/d3d9.h>
+#include "d/d_kankyo.h"
 #include "dusk/architectural_normals.hpp"
 #include "dusk/terrain_overlay.hpp"
 #include "JSystem/JUtility/JUTNameTab.h"
@@ -387,12 +388,15 @@ void J3DShapePacket::prepareDraw() const {
 #if TARGET_PC
 // A material packet can group multiple instances. Scope the label to the
 // actual shape submission. No name or pointer lookup on the FIFO consumer.
-static AuroraWaterLayer waterLayer(J3DModel* model, J3DShape* shape) {
-    if (aurora_get_backend() != BACKEND_D3D9 || !shape->getMaterial()) return AURORA_WATER_NONE;
+static const char* dx9MaterialName(J3DModel* model, J3DShape* shape) {
+    if (aurora_get_backend() != BACKEND_D3D9 || !shape->getMaterial()) return nullptr;
     auto* data = model->getModelData();
     const auto index = shape->getMaterial()->getIndex();
-    if (!data->getMaterialName() || index >= data->getMaterialNum()) return AURORA_WATER_NONE;
-    const char* label = data->getMaterialName()->getName(index);
+    if (!data->getMaterialName() || index >= data->getMaterialNum()) return nullptr;
+    return data->getMaterialName()->getName(index);
+}
+
+static AuroraWaterLayer waterLayer(const char* label) {
     if (!label) return AURORA_WATER_NONE;
     std::string_view name(label);
     if (name.size() < 7) return AURORA_WATER_NONE;
@@ -411,17 +415,24 @@ static AuroraWaterLayer waterLayer(J3DModel* model, J3DShape* shape) {
 static void drawTaggedShape(J3DShapePacket& packet, bool fast) {
     auto* model = packet.getModel();
     auto* shape = packet.getShape();
-    const auto layer = waterLayer(model, shape);
+    const auto* label = dx9MaterialName(model, shape);
+    const auto layer = waterLayer(label);
+    const bool traceFog = label && aurora_d3d9_fog_trace_enabled();
+    if (traceFog) aurora_d3d9_fog_label(label);
     const bool overlay = layer == AURORA_WATER_NONE && packet.checkFlag(dusk::terrain::OverlayCandidate);
     const bool wall = layer == AURORA_WATER_NONE && !overlay && packet.checkFlag(dusk::architecture::WallCandidate);
     if (wall) aurora_d3d9_wall_group(1);
     if (overlay) aurora_d3d9_terrain_overlay(1);
-    if (layer != AURORA_WATER_NONE) aurora_d3d9_water_group(model, layer);
+    if (layer != AURORA_WATER_NONE) {
+        const bool twilightMurk = layer == AURORA_WATER_MURK && dKy_darkworld_check();
+        aurora_d3d9_water_group(model, twilightMurk ? AURORA_WATER_TWILIGHT_MURK : layer);
+    }
     if (fast) shape->drawFast();
     else shape->draw();
     if (layer != AURORA_WATER_NONE) aurora_d3d9_water_group(nullptr, AURORA_WATER_NONE);
     if (overlay) aurora_d3d9_terrain_overlay(0);
     if (wall) aurora_d3d9_wall_group(0);
+    if (traceFog) aurora_d3d9_fog_label(nullptr);
 }
 #endif
 

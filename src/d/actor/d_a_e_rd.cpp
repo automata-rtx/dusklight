@@ -26,6 +26,19 @@
 #include "f_op/f_op_actor_enemy.h"
 #include <cstring>
 
+#if TARGET_PC
+#include "SSystem/SComponent/c_counter.h"
+#include "JSystem/JUtility/JUTNameTab.h"
+#include "dusk/bulblin_skin.hpp"
+#include "dusk/game_clock.h"
+#include <cstdio>
+#include <cstdlib>
+#include <iomanip>
+#include <limits>
+#include <locale>
+#include <sstream>
+#endif
+
 class daE_RD_HIO_c : public JORReflexible {
 public:
     daE_RD_HIO_c();
@@ -481,6 +494,93 @@ static int nodeCallBack_bow(J3DJoint* i_joint, int param_2) {
     return 1;
 }
 
+#if TARGET_PC
+// The J3D material sorter can mix instances. Keep the numeric owner on the
+// body's packets, never on shared model data or on a separate equipped model.
+static void tagBulblinBody(J3DModel* model, fpc_ProcID owner) {
+    using namespace dusk::bulblin;
+    auto* data = model->getModelData();
+    const auto* names = data->getJointName();
+    const auto* materials = data->getMaterialName();
+    if (!names || !materials || data->getJointNum() != JointCount || data->getWEvlpMtxNum() != 41 ||
+        data->getMaterialNum() != std::size(Materials) || data->getShapeNum() != std::size(Materials)) {
+        return;
+    }
+    // Reject incompatible model overrides before indexing the original palette.
+    static constexpr const char* joints[] = {
+        "kosi", "hip1", "kokaL", "momoL", "suneL1", "asiL", "kokaR", "momorR", "suneR1",
+        "asiR", "mune1", "mune2", "kubi", "head", "himoL", "himoR", "shoulderL", "armL1",
+        "armL2", "handL", "yubiL", "shoulderR", "armR1", "armR2", "handR", "yubiR",
+    };
+    static_assert(std::size(joints) == JointCount);
+    for (u16 i = 0; i < JointCount; ++i) {
+        if (names->getIndex(joints[i]) != i) return;
+    }
+    for (const char* name : Materials) {
+        if (materials->getIndex(name) < 0) return;
+    }
+    for (u16 i = 0; i < data->getShapeNum(); ++i) {
+        auto* packet = model->getShapePacket(i);
+        packet->setUserArea(owner);
+        packet->onFlag(BodyPacket);
+    }
+}
+
+// Offline rig validation. Record the ordinary Bulblin body at simulation submission,
+// before the view transform. Only rd.bmd is recorded. Separate attachments and leader models are excluded.
+static void recordBulblinPose(fopEn_enemy_c* enemy, J3DModel* model) {
+    static FILE* output = []() -> FILE* {
+        const char* path = std::getenv("DUSKLIGHT_BULBLIN_POSES");
+        if (!path || !*path) return nullptr;
+        FILE* file = std::fopen(path, "wbx");
+        if (!file) std::perror("Cannot create Bulblin pose capture");
+        return file;
+    }();
+    if (!output || !dusk::game_clock::is_sim_frame()) return;
+
+    std::ostringstream line;
+    line.imbue(std::locale::classic());
+    line << std::setprecision(std::numeric_limits<float>::max_digits10);
+    const auto matrix = [&](MtxP m) {
+        line << '[';
+        for (int row = 0; row < 3; ++row) {
+            for (int col = 0; col < 4; ++col) {
+                if (row || col) line << ',';
+                line << m[row][col];
+            }
+        }
+        line << ']';
+    };
+    const auto& pos = enemy->current.pos;
+    const auto& angles = enemy->shape_angle;
+    const auto& scale = *model->getBaseScale();
+    const auto count = model->getModelData()->getJointNum();
+    // fapGm_Execute advances this once per tick even with frame interpolation disabled.
+    line << "{\"version\":1,\"tick\":" << g_Counter.mCounter0
+         << ",\"epoch\":" << dusk::game_clock::g_frameTiming.presentationEpoch
+         << ",\"actor_id\":" << fopAcM_GetID(enemy)
+         << ",\"archive\":\"E_RD\",\"file_index\":" << BMDR_RD
+         << ",\"meters_per_unit\":0.01,\"actor_pos\":[" << pos.x << ',' << pos.y << ',' << pos.z
+         << "],\"actor_angles\":[" << angles.x << ',' << angles.y << ',' << angles.z
+         << "],\"base_scale\":[" << scale.x << ',' << scale.y << ',' << scale.z << "],\"base\":";
+    matrix(model->getBaseTRMtx());
+    line << ",\"view\":";
+    matrix(j3dSys.getViewMtx());
+    line << ",\"joint_count\":" << count << ",\"joints\":[";
+    for (u16 joint = 0; joint < count; ++joint) {
+        if (joint) line << ',';
+        matrix(model->getAnmMtx(joint));
+    }
+    line << "]}\n";
+    const auto bytes = line.view();
+    if (std::fwrite(bytes.data(), 1, bytes.size(), output) != bytes.size() || std::fflush(output)) {
+        std::perror("Cannot write Bulblin pose capture");
+        std::fclose(output);
+        output = nullptr;
+    }
+}
+#endif
+
 static int daE_RD_Draw(e_rd_class* i_this) {
     fopEn_enemy_c* enemy = (fopEn_enemy_c*)&i_this->enemy;
     J3DModel* model;
@@ -493,6 +593,9 @@ static int daE_RD_Draw(e_rd_class* i_this) {
     }
 
     model = i_this->anm_p->getModel();
+#if TARGET_PC
+    if (i_this->actor_set == ACTOR_SET_NONE) recordBulblinPose(enemy, model);
+#endif
     g_env_light.settingTevStruct(0, &enemy->current.pos, &enemy->tevStr);
     g_env_light.setLightTevColorType_MAJI(model, &enemy->tevStr);
 
@@ -7242,6 +7345,9 @@ static int useHeapInit(fopAc_ac_c* a_this) {
 
         J3DModel* bow_model = i_this->anm_p->getModel();
         bow_model->setUserArea((uintptr_t)i_this);
+#if TARGET_PC
+        tagBulblinBody(bow_model, fopAcM_GetID(a_this));
+#endif
         mDoMtx_stack_c::scaleS(0.0f, 0.0f, 0.0f);
         bow_model->setBaseTRMtx(mDoMtx_stack_c::get());
 

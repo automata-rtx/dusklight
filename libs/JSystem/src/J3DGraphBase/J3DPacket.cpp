@@ -16,6 +16,8 @@
 #include <aurora/d3d9.h>
 #include "d/d_kankyo.h"
 #include "dusk/architectural_normals.hpp"
+#include "dusk/bulblin_skin.hpp"
+#include "dusk/interp/frame_interpolation.h"
 #include "dusk/terrain_overlay.hpp"
 #include "dusk/settings.h"
 #include "JSystem/JUtility/JUTNameTab.h"
@@ -467,6 +469,31 @@ static constexpr AuroraTerrainRole groundColorRole(std::string_view name) {
     return AURORA_TERRAIN_NONE;
 }
 
+static bool beginBulblinBody(J3DShapePacket& packet, const char* label) {
+    using namespace dusk::bulblin;
+    static_assert(JointCount == AURORA_BULBLIN_JOINTS);
+    if (!label || !aurora_d3d9_has_character_pose()) return false;
+    unsigned slot = 0;
+    while (slot < std::size(Materials) && std::strcmp(Materials[slot], label)) ++slot;
+    if (slot == std::size(Materials)) return false;
+
+    // Match J3DModel::calcMaterial's presentation lookup. A mixed GX palette
+    // already contains envelopes, so get every joint before that combination.
+    auto* model = packet.getModel();
+    const bool presenting = dusk::interp::is_presentation_active();
+    Mtx skin[JointCount];
+    for (u16 i = 0; i < JointCount; ++i) {
+        Mtx presented, inverseBind;
+        MtxP world = model->getAnmMtx(i);
+        if (presenting && dusk::interp::lookup_replacement(world, presented)) world = presented;
+        model->getModelData()->getInvJointMtx(i).to_host(inverseBind);
+        MTXConcat(world, inverseBind, skin[i]);
+    }
+    const auto owner = static_cast<unsigned>(reinterpret_cast<uintptr_t>(packet.getUserArea()));
+    aurora_d3d9_character_pose(owner, slot, &skin[0][0][0]);
+    return true;
+}
+
 static void drawTaggedShape(J3DShapePacket& packet, bool fast) {
     auto* model = packet.getModel();
     auto* shape = packet.getShape();
@@ -494,8 +521,10 @@ static void drawTaggedShape(J3DShapePacket& packet, bool fast) {
     }
     const auto emission = solidEmission(model, shape, label);
     if (emission != AURORA_EMISSION_NONE) aurora_d3d9_emission(emission);
+    const bool body = packet.checkFlag(dusk::bulblin::BodyPacket) && beginBulblinBody(packet, label);
     if (fast) shape->drawFast();
     else shape->draw();
+    if (body) aurora_d3d9_character_pose(0, 0, nullptr);
     if (emission != AURORA_EMISSION_NONE) aurora_d3d9_emission(AURORA_EMISSION_NONE);
     if (layer != AURORA_WATER_NONE) aurora_d3d9_water_group(nullptr, AURORA_WATER_NONE);
     if (terrain != AURORA_TERRAIN_NONE) aurora_d3d9_terrain_role(AURORA_TERRAIN_NONE);

@@ -17,6 +17,7 @@
 #include "d/d_kankyo.h"
 #include "dusk/architectural_normals.hpp"
 #include "dusk/terrain_overlay.hpp"
+#include "dusk/settings.h"
 #include "JSystem/JUtility/JUTNameTab.h"
 #include <string_view>
 #endif
@@ -437,6 +438,9 @@ static AuroraEmission solidEmission(J3DModel* model, J3DShape* shape, const char
     if (count == 4 && (name == "aa_D_hutk_heart" || name == "aa_D_hutu_heart") &&
         texture("D_hutk_heart")) return AURORA_EMISSION_HEART;
     // The Bombling swaps shapes on ignition. Its ordinary eyes must stay dark.
+    // Both woodpile states share these names. Aurora requires the
+    // burning model's additional inverse-alpha TEV stage as well.
+    if (count == 1 && name == "aa_Maki00_v" && texture("M_miki00")) return AURORA_EMISSION_EMBERS;
     if (count == 5 && name == "bi_mat_eye02" && has("bi_mat_eye01")) return AURORA_EMISSION_EYE;
     if (count <= 5 && (name == "s2_mat_mark" || name == "yamimark_mat" || name == "yb_mark_mat" ||
                        name == "yb_mark_m" || name == "rg_mark") && texture("mark")) return AURORA_EMISSION_MARK;
@@ -454,6 +458,15 @@ static AuroraEmission solidEmission(J3DModel* model, J3DShape* shape, const char
     return AURORA_EMISSION_NONE;
 }
 
+// Room materials sharing the same five-stage blend use RGB for different purposes.
+static constexpr AuroraTerrainRole groundColorRole(std::string_view name) {
+    if (name == "aa_MA00_KusaTuchiBlend_v_x") return AURORA_TERRAIN_PAINTED_BASE;
+    if (name == "aa_MA00_Iwa_Suna_Blend_v_x" || name == "aa_MA00_IwaKabe_Suna_Blend_v_x")
+        return AURORA_TERRAIN_SOFT_SHADING;
+    if (name == "aa_MA00_Iwa_Jari_Blend_v_x") return AURORA_TERRAIN_TINT;
+    return AURORA_TERRAIN_NONE;
+}
+
 static void drawTaggedShape(J3DShapePacket& packet, bool fast) {
     auto* model = packet.getModel();
     auto* shape = packet.getShape();
@@ -468,7 +481,13 @@ static void drawTaggedShape(J3DShapePacket& packet, bool fast) {
                               dKy_darkworld_check();
     if (twilightRoom) aurora_d3d9_twilight_room(1);
     if (wall) aurora_d3d9_wall_group(1);
-    if (overlay) aurora_d3d9_terrain_overlay(1);
+    auto terrain = overlay ? AURORA_TERRAIN_OVERLAY : AURORA_TERRAIN_NONE;
+    if (layer == AURORA_WATER_NONE && !overlay && label && packet.checkFlag(dusk::terrain::RigidRoom)) {
+        const auto role = groundColorRole(label);
+        if (role != AURORA_TERRAIN_NONE && dusk::getSettings().remix.terrainVertexColors.getValue())
+            terrain = role;
+    }
+    if (terrain != AURORA_TERRAIN_NONE) aurora_d3d9_terrain_role(terrain);
     if (layer != AURORA_WATER_NONE) {
         const bool twilightMurk = layer == AURORA_WATER_MURK && dKy_darkworld_check();
         aurora_d3d9_water_group(model, twilightMurk ? AURORA_WATER_TWILIGHT_MURK : layer);
@@ -479,7 +498,7 @@ static void drawTaggedShape(J3DShapePacket& packet, bool fast) {
     else shape->draw();
     if (emission != AURORA_EMISSION_NONE) aurora_d3d9_emission(AURORA_EMISSION_NONE);
     if (layer != AURORA_WATER_NONE) aurora_d3d9_water_group(nullptr, AURORA_WATER_NONE);
-    if (overlay) aurora_d3d9_terrain_overlay(0);
+    if (terrain != AURORA_TERRAIN_NONE) aurora_d3d9_terrain_role(AURORA_TERRAIN_NONE);
     if (wall) aurora_d3d9_wall_group(0);
     if (twilightRoom) aurora_d3d9_twilight_room(0);
     if (traceFog) aurora_d3d9_fog_label(nullptr);

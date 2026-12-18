@@ -3,6 +3,7 @@
 #include <aurora/d3d9.h>
 #include <algorithm>
 #include <vector>
+#include <string_view>
 
 #include "d/actor/d_a_alink.h"
 #include "d/actor/d_a_tbox.h"
@@ -10,6 +11,7 @@
 #include "d/actor/d_a_obj_fireWood.h"
 #include "d/actor/d_a_obj_fireWood2.h"
 #include "d/actor/d_a_obj_ktOnFire.h"
+#include "d/actor/d_a_obj_maki.h"
 #include "d/actor/d_a_obj_lv1Candle00.h"
 #include "d/actor/d_a_obj_lv1Candle01.h"
 #include "d/actor/d_a_obj_lv2Candle.h"
@@ -69,7 +71,8 @@ inline void append_fixture_lights(fopAc_ac_c* actor, unsigned scene, std::vector
         float power;
     };
     constexpr Fixture fire{7.f, 100.f};
-    constexpr Fixture brazier{10.f, 100.f};
+    constexpr Fixture brazier{18.f, 20.f};
+    constexpr Fixture alternateBrazier{10.f, 100.f};
     constexpr Fixture candle{5.f, 20.f};
     auto emit = [&](Fixture fixture, const cXyz& pos, float strength, const LIGHT_INFLUENCE* point = nullptr) {
         append_actor_light(lights, scene, actor, 0, pos, fixture.radius, fixture.power, strength,
@@ -104,6 +107,17 @@ inline void append_fixture_lights(fopAc_ac_c* actor, unsigned scene, std::vector
         }
         break;
     }
+    case fpcNm_OBJ_MAKI_e: {
+        const auto& a = *static_cast<obj_maki_class*>(actor);
+        // The burning model owns the five emitters. Its vanilla point is cut on
+        // execute, and the roast variant never initializes it. Use the authored
+        // Maki hue (approximate gamma 2 conversion, preserving red power).
+        if (a.field_0x57e == 0) {
+            const auto center = a.current.pos + cXyz(0.f, 94.f, 0.f);
+            append_actor_light(lights, scene, actor, 0, center, 85.f, 1000.f, 1.f, 175.f, 93.f * 93.f / 175.f, 0.f);
+        }
+        break;
+    }
     case fpcNm_Obj_FireWood_e: {
         const auto& a = *static_cast<daFireWood_c*>(actor);
         emit(fire, a.mLightPos, a.mIsLit, &a.mLightInfluence);
@@ -111,7 +125,8 @@ inline void append_fixture_lights(fopAc_ac_c* actor, unsigned scene, std::vector
     }
     case fpcNm_Obj_FireWood2_e: {
         const auto& a = *static_cast<daFireWood2_c*>(actor);
-        emit(brazier, a.mLightPos, a.mIsPLight ? a.mIsLit : a.mBossLightStrength,
+        const bool standard = a.mFlameType != 1;
+        emit(standard ? brazier : alternateBrazier, a.mLightPos, a.mIsPLight ? a.mIsLit : a.mBossLightStrength,
              a.mIsPLight ? &a.mLightInfluence : nullptr);
         break;
     }
@@ -129,6 +144,10 @@ inline void append_fixture_lights(fopAc_ac_c* actor, unsigned scene, std::vector
     case fpcNm_Obj_Lv1Cdl00_e: {
         const auto& a = *static_cast<daLv1Cdl00_c*>(actor);
         // Type 2 drives both vanilla paths. Use the fade once for the single flame.
+        // Gerudo Desert's woodpile has a second, buried Cldst00 on the
+        // same switch. Only the pile should light this fire.
+        if (fopAcM_GetParam(actor) == 0x102 && fopAcM_GetRoomNo(actor) == 0 &&
+            std::string_view(dComIfGp_getStartStageName()) == "F_SP124") break;
         emit(candle, a.mLightPos, a.mLightType == 1 ? a.mIsLit : a.mIntensity,
              a.mLightType == 1 || a.mLightType == 2 ? &a.mLight : nullptr);
         break;

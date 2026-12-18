@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <compare>
 #include <initializer_list>
 #include <string_view>
 
@@ -34,10 +36,30 @@ constexpr bool road_name(std::string_view name) {
     return false;
 }
 
+// Only used at room creation. The room is the model owner's, which can
+// differ from the player's. Aurora still checks each draw's live GX state.
+struct RoomOverlay {
+    std::string_view stage;
+    int room;
+    std::string_view name;
+    constexpr auto operator<=>(const RoomOverlay&) const = default;
+};
+
+inline constexpr RoomOverlay reviewedOverlays[] = {
+#include "terrain_overlays.inc"
+};
+static_assert(std::ranges::is_sorted(reviewedOverlays));
+
 // Room-specific edge families checked against nearby opaque triangles.
 // Some identical labels are standalone in another room, even within Faron.
 constexpr bool overlay_name(std::string_view stage, int room, std::string_view name) {
     if (road_name(name)) return true;
+    if (name.ends_with("_v_x") && std::ranges::binary_search(reviewedOverlays, RoomOverlay{stage, room, name}))
+        return true;
+    // Sand fades onto rock in Gerudo Desert and onto the tiled floor under
+    // the Bulblin roast. The opaque desert base uses the same sand texture.
+    if (stage == "F_SP124") return room == 0 && name == "hh_Sand_v_x";
+    if (stage == "F_SP118") return room == 0 && (name == "hh_floor_v_x" || name == "hh_MA00_Sand_v_x");
     // Fishing Hole, the grass fade over the dock boards (room model shape 29).
     if (stage == "F_SP127") return room == 0 && name == "ff_MA00_Kusa_v_x";
     if (stage == "F_SP115") {
@@ -52,6 +74,14 @@ constexpr bool overlay_name(std::string_view stage, int room, std::string_view n
            name == "ss_MA04_KiwaKabe2_v_x" || name == "nn_MA04_KiwaRock_v_x";
 }
 
+static_assert(overlay_name("F_SP124", 0, "hh_Sand_v_x"));
+static_assert(!overlay_name("F_SP124", 0, "aa_Sand_v"));
+static_assert(overlay_name("F_SP118", 0, "hh_floor_v_x"));
+static_assert(overlay_name("F_SP118", 0, "hh_MA00_Sand_v_x"));
+static_assert(overlay_name("F_SP118", 3, "hh_MA00_Sand_v_x"));
+static_assert(!overlay_name("F_SP118", 1, "hh_MA00_Sand_v_x"));
+static_assert(!overlay_name("F_SP118", 0, "hh_128_Sand_v_x"));
+static_assert(!overlay_name("F_SP118", 2, "Desert_Lake_051214a_cc_MA02_water_v_x"));
 static_assert(overlay_name("F_SP108", 0, "gg_MA04_KiwaKusaA_v_x"));
 static_assert(!overlay_name("F_SP108", 1, "gg_MA04_KiwaKusaA_v_x"));
 static_assert(!overlay_name("F_SP108", 6, "ff_MA04_KiwaTuti_v_x"));
@@ -61,6 +91,13 @@ static_assert(!overlay_name("F_SP127", 0, "ee_MA00_Kusa02_v_x"));
 static_assert(!overlay_name("F_SP127", 1, "ff_MA00_Kusa_v_x"));
 static_assert(!overlay_name("F_SP121", 0, "ff_MA00_Kusa_v_x"));
 static_assert(!overlay_name("F_SP121", 10, "dd_MA00_Jari_A_v_x"));
+static_assert(overlay_name("F_SP121", 11, "dd_MA00_Jari_A_v_x"));
+static_assert(!overlay_name("F_SP121", 0, "dd_MA00_Jari_A_v_x")); // mesh fallback
+static_assert(overlay_name("F_SP00", 0, "hh_MA00_kusakiwa_v_x"));
+static_assert(overlay_name("F_SP103", 0, "ee_MA00_kusa_v_x"));
+static_assert(!overlay_name("F_SP103", 0, "aa_MA00_KusaTuchiBlend_v_x")); // opaque
+static_assert(!overlay_name("D_MN06", 2, "bb_winshadow_v_x"));
+static_assert(!overlay_name("F_SP108", 0, "ll_MA04_Kiwa_Mountain_v_x"));
 static_assert(road_name("dd_MA00_TuchiMichi_A_v_x") && road_name("ii_MA00_road1_v_x"));
 static_assert(road_name("ee_MA00_ZIshidatami_v_x") && road_name("ee_isidatami_v_x"));
 static_assert(road_name("dd_MA04_KiwaMiti_v_x") && !road_name("dd_MA00_Jari_A_v_x"));

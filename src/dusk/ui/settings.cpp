@@ -503,6 +503,13 @@ RemixWindow::RemixWindow() {
         auto& leftPane = add_child<Pane>(content, Pane::Type::Controlled);
         auto& rightPane = add_child<Pane>(content, Pane::Type::Uncontrolled);
 
+        leftPane.add_section("Terrain");
+        config_bool_select(leftPane, rightPane, getSettings().remix.terrainVertexColors, {
+            .key = "Terrain Vertex Colors",
+            .helpText = "Keep the painted soil rows and soften baked shading on rock and gravel. "
+                        "Turn off to compare the same texture blends without vertex color.",
+        });
+
         leftPane.add_section("Geometry");
         config_bool_select(leftPane, rightPane, getSettings().remix.architecturalNormals, {
             .key = "Correct Architectural Normals",
@@ -511,7 +518,7 @@ RemixWindow::RemixWindow() {
         });
         leftPane.add_text(architecturalNormalsEnabled() ? "Correction is currently enabled."
                                                        : "Correction is currently disabled.");
-        leftPane.add_text("Quit and relaunch Dusklight to apply changes.");
+        leftPane.add_text("Relaunch Dusklight to apply normal correction changes.");
     });
 }
 

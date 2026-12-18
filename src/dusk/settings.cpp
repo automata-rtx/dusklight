@@ -34,6 +34,7 @@ UserSettings g_userSettings = {
         .tunedWaves {"remix.tunedWaves", true},
         .waveLengthCm {"remix.waveLengthCm", 68},
         .waterScattering {"remix.waterScattering", true},
+        .terrainVertexColors {"remix.terrainVertexColors", true},
         .architecturalNormals {"remix.architecturalNormals", true},
     },
 
@@ -316,6 +317,7 @@ void registerSettings() {
         applyWaterWaves();
         aurora_d3d9_set_procedural_water(getSettings().remix.proceduralWater.getValue());
     });
+    Register(g_userSettings.remix.terrainVertexColors);
     Register(g_userSettings.remix.architecturalNormals);
 
     // Audio

@@ -27,6 +27,8 @@
 
 #if TARGET_PC
 #include "dusk/game_clock.h"
+#include "dusk/particle_emission.hpp"
+#include <aurora/aurora.h>
 
 #include <tracy/Tracy.hpp>
 #endif
@@ -781,6 +783,45 @@ dPa_simpleData_c::dPa_simpleData_c() {
     /* empty function */
 }
 
+#if TARGET_PC
+// Both pooled simple effects and individual emitters use these fire families.
+// Match full IDs (including the room-pack bit) once per allocation. Aurora
+// still requires an additive two-colour parent draw before applying the gain.
+static constexpr bool isFireEffect(u16 id) {
+    switch (id) {
+    case ID_ZF_J_FIRE00_GLOW:
+    case ID_ZF_J_FIRE01_SPARK:
+    case ID_ZF_J_FIRE02_FIRE:
+    case dPa_RM(ID_ZF_S_KINN02_FIRE):
+    case dPa_RM(ID_ZF_S_KINN03_SPARK):
+    case dPa_RM(ID_ZF_S_KINN04_GLOW):
+    case dPa_RM(ID_ZI_S_MAKI_FIRE_A):
+    case dPa_RM(ID_ZI_S_MAKI_FIRE_B):
+    case dPa_RM(ID_ZI_S_MAKI_FIRE_C):
+    case dPa_RM(ID_ZI_S_MAKI_FIRE_D):
+    case dPa_RM(ID_ZI_S_MAKI_FIRE_IND):
+    case ID_ZI_J_O_FIRE_A:
+    case ID_ZI_J_O_FIRE_B:
+    case dPa_RM(ID_ZI_S_O_LV1D_FIRE_A):
+    case dPa_RM(ID_ZI_S_O_LV1D_FIRE_B):
+    case dPa_RM(ID_ZF_S_POFIRED00_GLOW):
+    case dPa_RM(ID_ZF_S_POFIRED01_FIRE):
+        return true;
+    default:
+        return false;
+    }
+}
+
+static_assert(isFireEffect(0x3af) && isFireEffect(0x8204) && isFireEffect(0x85bb));
+static_assert(!isFireEffect(0x0204) && !isFireEffect(0x85a7) && !isFireEffect(0x103));
+
+static void markFireEmitter(JPABaseEmitter* emitter, u16 id) {
+    if (isFireEffect(id) && aurora_get_backend() == BACKEND_D3D9) {
+        emitter->setStatus(dusk::FireEmission);
+    }
+}
+#endif
+
 JPABaseEmitter* dPa_simpleEcallBack::createEmitter(JPAEmitterManager* param_0) {
     u8 id = dPa_control_c::getRM_ID(mID);
     JPAResourceManager* this_00 = param_0->getResourceManager(id);
@@ -797,6 +838,9 @@ JPABaseEmitter* dPa_simpleEcallBack::createEmitter(JPAEmitterManager* param_0) {
             mEmitter->setParticleCallBackPtr(dPa_control_c::getFsenthPcallBack());
         }
 
+#if TARGET_PC
+        markFireEmitter(mEmitter, mID);
+#endif
         mEmitter->setEmitterCallBackPtr(this);
         mEmitter->becomeContinuousParticle();
         mEmitter->stopCreateParticle();
@@ -1500,6 +1544,9 @@ JPABaseEmitter* dPa_control_c::set(u8 param_0, u16 param_1, cXyz const* i_pos,
         return NULL;
     }
 
+#if TARGET_PC
+    markFireEmitter(this_00, param_1);
+#endif
     if (i_rotation != NULL) {
         JGeometry::TVec3<s16> aTStack_a4(i_rotation->x, i_rotation->y, i_rotation->z);
         this_00->setGlobalRotation(aTStack_a4);

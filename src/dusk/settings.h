@@ -195,6 +195,7 @@ struct UserSettings {
         ConfigVar<bool> tunedWaves;
         ConfigVar<int> waveLengthCm;
         ConfigVar<bool> waterScattering;
+        ConfigVar<bool> terrainVertexColors;
         ConfigVar<bool> architecturalNormals;
     } remix;
 

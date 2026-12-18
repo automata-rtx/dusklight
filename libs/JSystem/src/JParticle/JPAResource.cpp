@@ -16,6 +16,8 @@
 
 #if TARGET_PC
 #include "dusk/interp/particle.h"
+#include "dusk/particle_emission.hpp"
+#include <aurora/d3d9.h>
 
 #include <tracy/Tracy.hpp>
 
@@ -871,7 +873,14 @@ void JPAResource::draw(JPAEmitterWorkData* work, JPABaseEmitter* emtr) {
         work->mDrawCount++;
         if (pBsp->isDrawPrntAhead() && pCsp != NULL)
             drawC(work);
+#if TARGET_PC
+        const bool fire = emtr->checkStatus(dusk::FireEmission) != 0;
+        if (fire) aurora_d3d9_emission(AURORA_EMISSION_TORCH);
+#endif
         drawP(work);
+#if TARGET_PC
+        if (fire) aurora_d3d9_emission(AURORA_EMISSION_NONE);
+#endif
         if (!pBsp->isDrawPrntAhead() && pCsp != NULL)
             drawC(work);
     }

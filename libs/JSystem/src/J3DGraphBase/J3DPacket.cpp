@@ -460,6 +460,45 @@ static AuroraEmission solidEmission(J3DModel* model, J3DShape* shape, const char
     return AURORA_EMISSION_NONE;
 }
 
+// Legacy fallbacks for reviewed rigid room surfaces only. Check the live binding
+// because the same label can select a different texture in another model.
+static u8 roomSurfaceFamily(J3DModel* model, J3DShape* shape, std::string_view name) {
+    struct Surface { std::string_view label, base; u8 family; };
+    static constexpr Surface surfaces[] = {
+        {"aa_MA04_KoyojyuMiki_v", "C_a_HM_Wood00", AURORA_SURFACE_BARK},
+        {"aa_MA04_KusaA_v", "C_a_HM_Kusa00", AURORA_SURFACE_GROUND},
+        {"aa_MA04_KusaB_v", "C_a_HM_Kusa01", AURORA_SURFACE_GROUND},
+        {"aa_MA04_Tuti_v", "C_a_HM_Tuti00", AURORA_SURFACE_GROUND},
+        {"aa_MA04_Rock_v", "C_a_HM_Rock00", AURORA_SURFACE_STONE},
+        {"aa_IsekiRock_v", "E_Rock", AURORA_SURFACE_STONE},
+        {"aa_MA00_IwaKabe_A_v", "I_IwaKabe_A", AURORA_SURFACE_STONE},
+        {"aa_MA00_IwaYama_A_v", "I_iwayama", AURORA_SURFACE_STONE},
+        {"aa_MA00_Stone_v", "I_Z_GateWall02", AURORA_SURFACE_STONE},
+        {"aa_MA00_Kusa_A_v", "I_Kusa_A", AURORA_SURFACE_GROUND},
+        {"aa_MA00_Jari_A_v", "I_tuchi128", AURORA_SURFACE_GROUND},
+    };
+    for (const auto& surface : surfaces) {
+        if (name != surface.label) continue;
+        auto* mat = shape->getMaterial();
+        const auto* names = model->getModelData()->getTextureName();
+        if (!names) break;
+        const char* base = names->getName(mat->getTexNo(0));
+        if (!base || surface.base != base) break;
+        const auto stages = mat->getTevStageNum();
+        if (stages == 1 && mat->getTexGenNum() == 1) return surface.family;
+        // Aurora independently validates the three-stage GX equation.
+        if (stages != 3 || mat->getTexGenNum() != 2) break;
+        const char* aux = names->getName(mat->getTexNo(1));
+        if (!aux) break;
+        const std::string_view shadow(aux);
+        if (shadow == "I_kumo" || shadow == "C_a_HM_Kokage" ||
+            shadow == "C_HM_Kokage02_r05" || shadow == "C_HM_Kokage02_r11")
+            return surface.family;
+        break;
+    }
+    return AURORA_SURFACE_NONE;
+}
+
 // Room materials sharing the same five-stage blend use RGB for different purposes.
 static constexpr AuroraTerrainRole groundColorRole(std::string_view name) {
     if (name == "aa_MA00_KusaTuchiBlend_v_x") return AURORA_TERRAIN_PAINTED_BASE;
@@ -508,11 +547,14 @@ static void drawTaggedShape(J3DShapePacket& packet, bool fast) {
                               dKy_darkworld_check();
     if (twilightRoom) aurora_d3d9_twilight_room(1);
     if (wall) aurora_d3d9_wall_group(1);
+    u8 family = AURORA_SURFACE_NONE;
     auto terrain = overlay ? AURORA_TERRAIN_OVERLAY : AURORA_TERRAIN_NONE;
     if (layer == AURORA_WATER_NONE && !overlay && label && packet.checkFlag(dusk::terrain::RigidRoom)) {
         const auto role = groundColorRole(label);
         if (role != AURORA_TERRAIN_NONE && dusk::getSettings().remix.terrainVertexColors.getValue())
             terrain = role;
+        if (role == AURORA_TERRAIN_NONE)
+            family = roomSurfaceFamily(model, shape, label);
     }
     if (terrain != AURORA_TERRAIN_NONE) aurora_d3d9_terrain_role(terrain);
     if (layer != AURORA_WATER_NONE) {
@@ -522,8 +564,10 @@ static void drawTaggedShape(J3DShapePacket& packet, bool fast) {
     const auto emission = solidEmission(model, shape, label);
     if (emission != AURORA_EMISSION_NONE) aurora_d3d9_emission(emission);
     const bool body = packet.checkFlag(dusk::bulblin::BodyPacket) && beginBulblinBody(packet, label);
+    if (family != AURORA_SURFACE_NONE) aurora_d3d9_surface_family(family);
     if (fast) shape->drawFast();
     else shape->draw();
+    if (family != AURORA_SURFACE_NONE) aurora_d3d9_surface_family(AURORA_SURFACE_NONE);
     if (body) aurora_d3d9_character_pose(0, 0, nullptr);
     if (emission != AURORA_EMISSION_NONE) aurora_d3d9_emission(AURORA_EMISSION_NONE);
     if (layer != AURORA_WATER_NONE) aurora_d3d9_water_group(nullptr, AURORA_WATER_NONE);
